@@ -1,0 +1,247 @@
+export type TeiTagKind = "mark" | "milestone" | "block";
+export type TeiTagGroup = "entities" | "editorial" | "milestones" | "structure";
+
+export interface TeiAttrDefinition {
+  name: string;
+  label: string;
+  type: "text" | "select";
+  placeholder?: string;
+  options?: { value: string; label: string }[];
+}
+
+export interface TeiTagDefinition {
+  name: string;
+  label: string;
+  kind: TeiTagKind;
+  group: TeiTagGroup;
+  description: string;
+  accentColor: string;
+  shortcut?: string;
+  defaultAttrs?: Record<string, string>;
+  attrs: TeiAttrDefinition[];
+}
+
+export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
+  // Entities (inline marks)
+  {
+    name: "persName",
+    label: "persName",
+    kind: "mark",
+    group: "entities",
+    description: "Personal name",
+    accentColor: "#d97706",
+    attrs: [
+      { name: "ref", label: "@ref", type: "text", placeholder: "#ishmael" },
+    ],
+  },
+  {
+    name: "placeName",
+    label: "placeName",
+    kind: "mark",
+    group: "entities",
+    description: "Geographic or place name",
+    accentColor: "#059669",
+    attrs: [
+      { name: "ref", label: "@ref", type: "text", placeholder: "#nantucket" },
+    ],
+  },
+  {
+    name: "orgName",
+    label: "orgName",
+    kind: "mark",
+    group: "entities",
+    description: "Organization name",
+    accentColor: "#2563eb",
+    attrs: [
+      { name: "ref", label: "@ref", type: "text", placeholder: "#org-id" },
+    ],
+  },
+  {
+    name: "date",
+    label: "date",
+    kind: "mark",
+    group: "entities",
+    description: "Calendar date or temporal expression",
+    accentColor: "#7c3aed",
+    attrs: [
+      { name: "when", label: "@when", type: "text", placeholder: "1851-10-18" },
+    ],
+  },
+
+  // Editorial / formatting (inline marks)
+  {
+    name: "hi",
+    label: "hi",
+    kind: "mark",
+    group: "editorial",
+    description: "Typographically distinct / highlighted text",
+    accentColor: "#db2777",
+    shortcut: "Mod-i",
+    defaultAttrs: { rend: "italic" },
+    attrs: [
+      {
+        name: "rend",
+        label: "@rend",
+        type: "select",
+        options: [
+          { value: "italic", label: "italic" },
+          { value: "bold", label: "bold" },
+          { value: "underline", label: "underline" },
+          { value: "superscript", label: "superscript" },
+          { value: "small-caps", label: "small-caps" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "emph",
+    label: "emph",
+    kind: "mark",
+    group: "editorial",
+    description: "Linguistically emphasized text",
+    accentColor: "#c026d3",
+    attrs: [],
+  },
+  {
+    name: "foreign",
+    label: "foreign",
+    kind: "mark",
+    group: "editorial",
+    description: "Word or phrase in another language",
+    accentColor: "#0891b2",
+    attrs: [
+      { name: "xml:lang", label: "@xml:lang", type: "text", placeholder: "fr" },
+    ],
+  },
+  {
+    name: "term",
+    label: "term",
+    kind: "mark",
+    group: "editorial",
+    description: "Technical or glossary term",
+    accentColor: "#4f46e5",
+    attrs: [
+      { name: "ref", label: "@ref", type: "text", placeholder: "#term-id" },
+      { name: "type", label: "@type", type: "text", placeholder: "nautical" },
+    ],
+  },
+  {
+    name: "note",
+    label: "note",
+    kind: "mark",
+    group: "editorial",
+    description: "Inline editorial or textual note",
+    accentColor: "#ca8a04",
+    defaultAttrs: { place: "foot" },
+    attrs: [
+      {
+        name: "place",
+        label: "@place",
+        type: "select",
+        options: [
+          { value: "foot", label: "foot" },
+          { value: "end", label: "end" },
+          { value: "margin", label: "margin" },
+          { value: "inline", label: "inline" },
+        ],
+      },
+      { name: "type", label: "@type", type: "text", placeholder: "editorial" },
+    ],
+  },
+
+  // Milestones (inline atomic leaf nodes)
+  {
+    name: "lb",
+    label: "lb/",
+    kind: "milestone",
+    group: "milestones",
+    description: "Line beginning (<lb/>)",
+    accentColor: "#64748b",
+    shortcut: "Shift-Enter",
+    attrs: [
+      { name: "n", label: "@n", type: "text", placeholder: "1" },
+    ],
+  },
+  {
+    name: "pb",
+    label: "pb/",
+    kind: "milestone",
+    group: "milestones",
+    description: "Page beginning (<pb/>)",
+    accentColor: "#475569",
+    attrs: [
+      { name: "n", label: "@n", type: "text", placeholder: "2" },
+      { name: "facs", label: "@facs", type: "text", placeholder: "#page-2" },
+    ],
+  },
+
+  // Structure (block nodes)
+  {
+    name: "p",
+    label: "p",
+    kind: "block",
+    group: "structure",
+    description: "Paragraph",
+    accentColor: "#334155",
+    attrs: [],
+  },
+  {
+    name: "head",
+    label: "head",
+    kind: "block",
+    group: "structure",
+    description: "Section heading",
+    accentColor: "#334155",
+    attrs: [],
+  },
+  {
+    name: "quote",
+    label: "quote",
+    kind: "block",
+    group: "structure",
+    description: "Block quotation",
+    accentColor: "#334155",
+    attrs: [],
+  },
+  {
+    name: "lg",
+    label: "lg",
+    kind: "block",
+    group: "structure",
+    description: "Line group / verse stanza",
+    accentColor: "#334155",
+    defaultAttrs: { type: "stanza" },
+    attrs: [
+      { name: "type", label: "@type", type: "text", placeholder: "stanza" },
+    ],
+  },
+  {
+    name: "l",
+    label: "l",
+    kind: "block",
+    group: "structure",
+    description: "Verse line inside <lg>",
+    accentColor: "#334155",
+    attrs: [],
+  },
+  {
+    name: "div",
+    label: "div",
+    kind: "block",
+    group: "structure",
+    description: "Text division (chapter, section, letter)",
+    accentColor: "#334155",
+    defaultAttrs: { type: "section" },
+    attrs: [
+      { name: "type", label: "@type", type: "text", placeholder: "chapter" },
+    ],
+  },
+];
+
+export const TEI_TAG_MAP: Record<string, TeiTagDefinition> = Object.fromEntries(
+  TEI_TAG_REGISTRY.map((tag) => [tag.name, tag])
+);
+
+export const TEI_MARK_TAGS = TEI_TAG_REGISTRY.filter((t) => t.kind === "mark");
+export const TEI_MILESTONE_TAGS = TEI_TAG_REGISTRY.filter((t) => t.kind === "milestone");
+export const TEI_BLOCK_TAGS = TEI_TAG_REGISTRY.filter((t) => t.kind === "block");

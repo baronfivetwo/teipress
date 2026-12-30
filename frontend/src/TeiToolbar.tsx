@@ -1,0 +1,318 @@
+import type { CSSProperties } from "react";
+import { setBlockType } from "prosemirror-commands";
+import { redo, undo } from "prosemirror-history";
+import type { EditorView } from "prosemirror-view";
+import { teiSchema } from "./TeiSchema";
+import { TEI_MARK_TAGS, TEI_MILESTONE_TAGS } from "./teiTagRegistry";
+import type { SelectionSnapshot } from "./selectionUtils";
+import {
+  canInsertLineGroup,
+  insertLineGroup,
+  insertNewDiv,
+  insertTeiMilestone,
+  selectBreadcrumbNode,
+  setTeiBlockType,
+  toggleTeiMark,
+} from "./teiCommands";
+
+interface TeiToolbarProps {
+  view: EditorView | null;
+  snapshot: SelectionSnapshot | null;
+  wrap80: boolean;
+  onToggleWrap80: () => void;
+  fileName: string;
+  isDirty: boolean;
+  fileStatusMessage: string | null;
+  onOpen: () => void;
+  onSave: () => void;
+  onSaveAs: () => void;
+}
+
+export function TeiToolbar({
+  view,
+  snapshot,
+  wrap80,
+  onToggleWrap80,
+  fileName,
+  isDirty,
+  fileStatusMessage,
+  onOpen,
+  onSave,
+  onSaveAs,
+}: TeiToolbarProps) {
+  if (!view || !snapshot) return null;
+
+  const entityTags = TEI_MARK_TAGS.filter((t) => t.group === "entities");
+  const editorialTags = TEI_MARK_TAGS.filter((t) => t.group === "editorial");
+
+  const canUndo = undo(view.state);
+  const canRedo = redo(view.state);
+  const canSetP = setBlockType(teiSchema.nodes.p)(view.state);
+  const canSetHead = setBlockType(teiSchema.nodes.head)(view.state);
+  const canSetQuote = setBlockType(teiSchema.nodes.quote)(view.state);
+  const canAddLg = canInsertLineGroup(view);
+
+  return (
+    <div className="tei-toolbar">
+      {/* File Bar: Open / Save / Save As + Document Status */}
+      <div className="tei-file-bar">
+        <div className="tei-file-actions">
+          <button
+            type="button"
+            className="tei-file-btn"
+            onClick={onOpen}
+            title="Open TEI XML file (Ctrl/Cmd+O)"
+          >
+            Open…
+          </button>
+          <button
+            type="button"
+            className={`tei-file-btn ${isDirty ? "tei-file-btn-primary" : ""}`}
+            onClick={onSave}
+            title="Save TEI XML file (Ctrl/Cmd+S)"
+          >
+            Save
+          </button>
+          <button
+            type="button"
+            className="tei-file-btn"
+            onClick={onSaveAs}
+            title="Save TEI XML as a new file (Ctrl/Cmd+Shift+S)"
+          >
+            Save As…
+          </button>
+        </div>
+
+        <div className="tei-file-meta">
+          <span className="tei-file-name">
+            {fileName}
+            {isDirty && (
+              <span className="tei-file-dirty" title="Unsaved changes">
+                {" "}
+                • Modified
+              </span>
+            )}
+          </span>
+          {!isDirty && fileStatusMessage && (
+            <span className="tei-file-status">{fileStatusMessage}</span>
+          )}
+        </div>
+      </div>
+
+      {/* Top Row: Breadcrumb + History */}
+      <div className="tei-toolbar-top">
+        <nav className="tei-breadcrumb" aria-label="TEI element path">
+          {snapshot.path.map((item, idx) => (
+            <span key={`${item.name}-${idx}`} className="tei-breadcrumb-segment">
+              {idx > 0 && <span className="tei-breadcrumb-sep">&rsaquo;</span>}
+              <button
+                type="button"
+                className={`tei-breadcrumb-btn tei-breadcrumb-${item.kind}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  if (item.pos !== null) {
+                    selectBreadcrumbNode(view, item.pos, item.kind);
+                  }
+                }}
+                title={item.summary ? `<${item.name} ${item.summary}>` : `<${item.name}>`}
+              >
+                &lt;{item.name}&gt;
+                {item.summary && (
+                  <span className="tei-breadcrumb-attr"> {item.summary}</span>
+                )}
+              </button>
+            </span>
+          ))}
+        </nav>
+
+        <div className="tei-history-controls">
+          <button
+            type="button"
+            className={`tei-tag-btn ${wrap80 ? "is-active" : ""}`}
+            aria-pressed={wrap80}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              onToggleWrap80();
+            }}
+            title="Toggle 80-character word wrap"
+          >
+            80ch wrap
+          </button>
+          <button
+            type="button"
+            className="tei-tag-btn"
+            disabled={!canUndo}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              undo(view.state, view.dispatch);
+              view.focus();
+            }}
+            title="Undo (Ctrl/Cmd+Z)"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            className="tei-tag-btn"
+            disabled={!canRedo}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              redo(view.state, view.dispatch);
+              view.focus();
+            }}
+            title="Redo (Ctrl/Cmd+Y)"
+          >
+            Redo
+          </button>
+        </div>
+      </div>
+
+      {/* Tag Palette Row */}
+      <div className="tei-toolbar-groups">
+        {/* Entities */}
+        <div className="tei-tag-group">
+          <span className="tei-tag-group-label">Entities</span>
+          <div className="tei-tag-group-buttons">
+            {entityTags.map((tag) => {
+              const active = Boolean(snapshot.activeMarks[tag.name]);
+              const allowed = snapshot.allowedMarks.includes(tag.name);
+              return (
+                <button
+                  key={tag.name}
+                  type="button"
+                  disabled={!allowed}
+                  className={`tei-tag-btn ${active ? "is-active" : ""}`}
+                  style={{ "--tag-accent": tag.accentColor } as CSSProperties}
+                  title={`${tag.description}${tag.shortcut ? ` (${tag.shortcut})` : ""}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    toggleTeiMark(view, tag.name, snapshot);
+                  }}
+                >
+                  &lt;{tag.label}&gt;
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Editorial / Inline */}
+        <div className="tei-tag-group">
+          <span className="tei-tag-group-label">Inline</span>
+          <div className="tei-tag-group-buttons">
+            {editorialTags.map((tag) => {
+              const active = Boolean(snapshot.activeMarks[tag.name]);
+              const allowed = snapshot.allowedMarks.includes(tag.name);
+              return (
+                <button
+                  key={tag.name}
+                  type="button"
+                  disabled={!allowed}
+                  className={`tei-tag-btn ${active ? "is-active" : ""}`}
+                  style={{ "--tag-accent": tag.accentColor } as CSSProperties}
+                  title={`${tag.description}${tag.shortcut ? ` (${tag.shortcut})` : ""}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    toggleTeiMark(view, tag.name, snapshot);
+                  }}
+                >
+                  &lt;{tag.label}&gt;
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Milestones */}
+        <div className="tei-tag-group">
+          <span className="tei-tag-group-label">Milestones</span>
+          <div className="tei-tag-group-buttons">
+            {TEI_MILESTONE_TAGS.map((tag) => (
+              <button
+                key={tag.name}
+                type="button"
+                disabled={!snapshot.canInsertMilestone}
+                className="tei-tag-btn"
+                style={{ "--tag-accent": tag.accentColor } as CSSProperties}
+                title={`${tag.description}${tag.shortcut ? ` (${tag.shortcut})` : ""}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  insertTeiMilestone(view, tag.name as "lb" | "pb");
+                }}
+              >
+                &lt;{tag.label}&gt;
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Structure */}
+        <div className="tei-tag-group">
+          <span className="tei-tag-group-label">Structure</span>
+          <div className="tei-tag-group-buttons">
+            <button
+              type="button"
+              disabled={!canSetP}
+              className={`tei-tag-btn ${snapshot.activeBlock?.name === "p" ? "is-active" : ""}`}
+              title="Convert block to paragraph (<p>)"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setTeiBlockType(view, "p");
+              }}
+            >
+              &lt;p&gt;
+            </button>
+            <button
+              type="button"
+              disabled={!canSetHead}
+              className={`tei-tag-btn ${snapshot.activeBlock?.name === "head" ? "is-active" : ""}`}
+              title="Convert first block of section to heading (<head>)"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setTeiBlockType(view, "head");
+              }}
+            >
+              &lt;head&gt;
+            </button>
+            <button
+              type="button"
+              disabled={!canSetQuote}
+              className={`tei-tag-btn ${snapshot.activeBlock?.name === "quote" ? "is-active" : ""}`}
+              title="Convert block to quotation (<quote>)"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setTeiBlockType(view, "quote");
+              }}
+            >
+              &lt;quote&gt;
+            </button>
+            <button
+              type="button"
+              disabled={!canAddLg}
+              className="tei-tag-btn"
+              title="Insert verse line group (<lg><l>...</l></lg>)"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                insertLineGroup(view);
+              }}
+            >
+              +&lt;lg&gt;
+            </button>
+            <button
+              type="button"
+              disabled={!snapshot.enclosingDiv}
+              className="tei-tag-btn"
+              title="Insert a new section (<div>)"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                insertNewDiv(view);
+              }}
+            >
+              +&lt;div&gt;
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
