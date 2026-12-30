@@ -8,6 +8,7 @@ variables:
 
 cache:
   key:
+    prefix: linux
     files:
       - pom.xml
       - frontend/package-lock.json
@@ -28,7 +29,7 @@ build-and-test:
     - ./mvnw -B clean verify
     - PATH="$PWD/frontend/node:$PATH" npm --prefix frontend run lint
 
-# Runs automatically on v* tags, or manually on any branch to test .deb builds before tagging
+# Runs automatically on v* tags, or manually on any branch to test .deb builds
 package-deb:
   stage: package
   image: eclipse-temurin:21-jdk
@@ -46,32 +47,78 @@ package-deb:
         FULL_VERSION="1.0.0-SNAPSHOT"
       fi
       JPACKAGE_VERSION="${FULL_VERSION%%-*}"
-      echo "Building TeiPress revision=${FULL_VERSION}, jpackage=${JPACKAGE_VERSION}"
+      echo "Building TeiPress Linux .deb: revision=${FULL_VERSION}, jpackage=${JPACKAGE_VERSION}"
       ./mvnw -B clean verify -Pdist-deb \
         -Drevision="${FULL_VERSION}" \
         -Djpackage.appVersion="${JPACKAGE_VERSION}"
       ls -la target/dist/
   artifacts:
-    name: "teipress-${CI_COMMIT_REF_SLUG}"
+    name: "teipress-linux-${CI_COMMIT_REF_SLUG}"
     expire_in: 30 days
     paths:
       - target/dist/*.deb
       - target/teipress.jar
 
-# Publishes the .deb to GitLab's Generic Package Registry when a v* tag is pushed
+# Runs on a Windows GitLab Runner (tagged "windows") using the PowerShell shell executor
+package-msi:
+  stage: package
+  tags:
+    - windows
+  cache:
+    key:
+      prefix: windows
+      files:
+        - pom.xml
+        - frontend/package-lock.json
+    paths:
+      - .m2/repository/
+      - frontend/node/
+      - frontend/node_modules/
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/'
+    - when: manual
+      allow_failure: true
+  script:
+    - |
+      if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+        $wixBin = Get-ChildItem "C:\Program Files (x86)\WiX Toolset v3*\bin" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+        if ($wixBin) { $env:Path = "$wixBin;$env:Path" }
+      }
+      if ($env:CI_COMMIT_TAG) {
+        $fullVersion = $env:CI_COMMIT_TAG.TrimStart("v")
+      } else {
+        $fullVersion = "1.0.0-SNAPSHOT"
+      }
+      $jpackageVersion = ($fullVersion -split "-")[0]
+      Write-Host "Building TeiPress Windows .msi: revision=$fullVersion, jpackage=$jpackageVersion"
+      .\mvnw.cmd -B clean verify -Pdist-msi "-Drevision=$fullVersion" "-Djpackage.appVersion=$jpackageVersion"
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      Get-ChildItem target\dist\
+  artifacts:
+    name: "teipress-windows-${CI_COMMIT_REF_SLUG}"
+    expire_in: 30 days
+    paths:
+      - target/dist/*.msi
+
+# Publishes .deb and .msi installers to GitLab's Generic Package Registry on v* tags
 publish-package:
   stage: publish
   image: curlimages/curl:latest
   needs:
     - job: package-deb
       artifacts: true
+    - job: package-msi
+      artifacts: true
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/'
   script:
     - |
       FULL_VERSION="${CI_COMMIT_TAG#v}"
-      DEB_FILE=$(ls target/dist/teipress_*.deb | head -n 1)
-      DEB_NAME=$(basename "$DEB_FILE")
-      curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-        --upload-file "${DEB_FILE}" \
-        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/teipress/${FULL_VERSION}/${DEB_NAME}"
+      for FILE in target/dist/*.deb target/dist/*.msi; do
+        [ -f "$FILE" ] || continue
+        NAME=$(basename "$FILE")
+        echo "Uploading ${NAME}..."
+        curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+          --upload-file "${FILE}" \
+          "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/teipress/${FULL_VERSION}/${NAME}"
+      done
