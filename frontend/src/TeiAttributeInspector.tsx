@@ -1,0 +1,196 @@
+import type { EditorView } from "prosemirror-view";
+import { TEI_TAG_MAP, type TeiAttrDefinition } from "./teiTagRegistry";
+import type { SelectionSnapshot } from "./selectionUtils";
+import {
+  deleteNodeAt,
+  removeTeiMark,
+  updateNodeAttr,
+  updateTeiMarkAttr,
+} from "./teiCommands";
+
+interface TeiAttributeInspectorProps {
+  view: EditorView | null;
+  snapshot: SelectionSnapshot | null;
+}
+
+function AttrField({
+  def,
+  value,
+  onChange,
+}: {
+  def: TeiAttrDefinition;
+  value: string;
+  onChange: (next: string) => void;
+}) {
+  return (
+    <label className="tei-inspector-field">
+      <span className="tei-inspector-label">{def.label}</span>
+      {def.type === "select" ? (
+        <select
+          className="tei-inspector-input"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          {def.options?.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          type="text"
+          className="tei-inspector-input"
+          value={value}
+          placeholder={def.placeholder}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
+    </label>
+  );
+}
+
+export function TeiAttributeInspector({
+  view,
+  snapshot,
+}: TeiAttributeInspectorProps) {
+  if (!view || !snapshot) return null;
+
+  const activeMarkList = Object.values(snapshot.activeMarks);
+  const milestoneDef = snapshot.selectedMilestone
+    ? TEI_TAG_MAP[snapshot.selectedMilestone.name]
+    : null;
+  const divDef = TEI_TAG_MAP.div;
+  const lgDef = TEI_TAG_MAP.lg;
+
+  return (
+    <aside className="tei-inspector" aria-label="TEI Tag Inspector">
+      <div className="tei-inspector-title">Tag Inspector</div>
+
+      {/* Selected Milestone (<pb/>, <lb/>) */}
+      {snapshot.selectedMilestone && milestoneDef && (
+        <div className="tei-inspector-card">
+          <div className="tei-inspector-card-header">
+            <span
+              className="tei-inspector-tag"
+              style={{ borderColor: milestoneDef.accentColor }}
+            >
+              &lt;{milestoneDef.name}/&gt;
+            </span>
+            <button
+              type="button"
+              className="tei-inspector-remove"
+              onClick={() => deleteNodeAt(view, snapshot.selectedMilestone!.pos)}
+            >
+              Delete
+            </button>
+          </div>
+          <div className="tei-inspector-fields">
+            {milestoneDef.attrs.map((attrDef) => (
+              <AttrField
+                key={attrDef.name}
+                def={attrDef}
+                value={snapshot.selectedMilestone!.attrs[attrDef.name] ?? ""}
+                onChange={(val) =>
+                  updateNodeAttr(view, snapshot.selectedMilestone!.pos, attrDef.name, val)
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Active Inline Marks */}
+      {activeMarkList.length > 0 ? (
+        activeMarkList.map((markInfo) => {
+          const def = TEI_TAG_MAP[markInfo.name];
+          if (!def) return null;
+          return (
+            <div key={markInfo.name} className="tei-inspector-card">
+              <div className="tei-inspector-card-header">
+                <span
+                  className="tei-inspector-tag"
+                  style={{ borderColor: def.accentColor }}
+                >
+                  &lt;{def.name}&gt;
+                </span>
+                <button
+                  type="button"
+                  className="tei-inspector-remove"
+                  onClick={() => removeTeiMark(view, markInfo)}
+                >
+                  Remove
+                </button>
+              </div>
+              {def.attrs.length > 0 ? (
+                <div className="tei-inspector-fields">
+                  {def.attrs.map((attrDef) => (
+                    <AttrField
+                      key={attrDef.name}
+                      def={attrDef}
+                      value={markInfo.attrs[attrDef.name] ?? ""}
+                      onChange={(val) =>
+                        updateTeiMarkAttr(view, markInfo, attrDef.name, val)
+                      }
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="tei-inspector-empty-attrs">No attributes</div>
+              )}
+            </div>
+          );
+        })
+      ) : (
+        !snapshot.selectedMilestone && (
+          <p className="tei-inspector-hint">
+            Select text and click a tag in the toolbar to annotate it, or place
+            your cursor inside any tagged span to edit its attributes.
+          </p>
+        )
+      )}
+
+      {/* Enclosing <lg> */}
+      {snapshot.enclosingLg && lgDef && (
+        <div className="tei-inspector-card">
+          <div className="tei-inspector-card-header">
+            <span className="tei-inspector-tag">&lt;lg&gt;</span>
+          </div>
+          <div className="tei-inspector-fields">
+            {lgDef.attrs.map((attrDef) => (
+              <AttrField
+                key={attrDef.name}
+                def={attrDef}
+                value={snapshot.enclosingLg!.attrs[attrDef.name] ?? ""}
+                onChange={(val) =>
+                  updateNodeAttr(view, snapshot.enclosingLg!.pos, attrDef.name, val)
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Enclosing <div> */}
+      {snapshot.enclosingDiv && divDef && (
+        <div className="tei-inspector-card">
+          <div className="tei-inspector-card-header">
+            <span className="tei-inspector-tag">&lt;div&gt;</span>
+          </div>
+          <div className="tei-inspector-fields">
+            {divDef.attrs.map((attrDef) => (
+              <AttrField
+                key={attrDef.name}
+                def={attrDef}
+                value={snapshot.enclosingDiv!.attrs[attrDef.name] ?? ""}
+                onChange={(val) =>
+                  updateNodeAttr(view, snapshot.enclosingDiv!.pos, attrDef.name, val)
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}

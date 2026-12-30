@@ -1,0 +1,187 @@
+interface WritableFileStream {
+  write(data: string | Blob): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface TeiFileHandle {
+  readonly name: string;
+  getFile(): Promise<File>;
+  createWritable(): Promise<WritableFileStream>;
+}
+
+interface FilePickerAcceptType {
+  description?: string;
+  accept: Record<string, string[]>;
+}
+
+interface WindowWithFilePickers extends Window {
+  showSaveFilePicker?: (options?: {
+    suggestedName?: string;
+    types?: FilePickerAcceptType[];
+  }) => Promise<TeiFileHandle>;
+  showOpenFilePicker?: (options?: {
+    multiple?: boolean;
+    types?: FilePickerAcceptType[];
+  }) => Promise<TeiFileHandle[]>;
+}
+
+const TEI_FILE_TYPES: FilePickerAcceptType[] = [
+  {
+    description: "TEI XML Document",
+    accept: {
+      "application/xml": [".xml", ".tei.xml"],
+    },
+  },
+];
+
+export function formatXmlForFile(xml: string): string {
+  const trimmed = xml.trim();
+  if (trimmed.startsWith("<?xml")) {
+    return `${trimmed}\n`;
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${trimmed}\n`;
+}
+
+function ensureXmlExtension(name: string): string {
+  const trimmed = name.trim() || "untitled.tei.xml";
+  return /\.xml$/i.test(trimmed) ? trimmed : `${trimmed}.xml`;
+}
+
+function triggerBrowserDownload(content: string, fileName: string) {
+  const blob = new Blob([content], { type: "application/xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export interface SaveTeiFileOptions {
+  xml: string;
+  fileName: string;
+  existingHandle: TeiFileHandle | null;
+  forceSaveAs?: boolean;
+}
+
+export interface SaveTeiFileResult {
+  handle: TeiFileHandle | null;
+  fileName: string;
+  cancelled: boolean;
+}
+
+export async function saveTeiFile({
+  xml,
+  fileName,
+  existingHandle,
+  forceSaveAs = false,
+}: SaveTeiFileOptions): Promise<SaveTeiFileResult> {
+  const content = formatXmlForFile(xml);
+  const pickerWindow = window as WindowWithFilePickers;
+
+  if (typeof pickerWindow.showSaveFilePicker === "function") {
+    try {
+      const handle =
+        !forceSaveAs && existingHandle
+          ? existingHandle
+          : await pickerWindow.showSaveFilePicker({
+              suggestedName: ensureXmlExtension(fileName),
+              types: TEI_FILE_TYPES,
+            });
+
+      const writable = await handle.createWritable();
+      await writable.write(content);
+      await writable.close();
+
+      return {
+        handle,
+        fileName: handle.name,
+        cancelled: false,
+      };
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return { handle: existingHandle, fileName, cancelled: true };
+      }
+      throw err;
+    }
+  }
+
+  // Fallback for browsers without File System Access API (e.g., Firefox/Safari)
+  let targetName = ensureXmlExtension(fileName);
+  if (forceSaveAs) {
+    const prompted = window.prompt("Save TEI XML file as:", targetName);
+    if (prompted === null) {
+      return { handle: null, fileName, cancelled: true };
+    }
+    targetName = ensureXmlExtension(prompted);
+  }
+
+  triggerBrowserDownload(content, targetName);
+  return {
+    handle: null,
+    fileName: targetName,
+    cancelled: false,
+  };
+}
+
+export interface OpenTeiFileResult {
+  xml: string;
+  fileName: string;
+  handle: TeiFileHandle | null;
+  cancelled: boolean;
+}
+
+export async function openTeiFile(): Promise<OpenTeiFileResult> {
+  const pickerWindow = window as WindowWithFilePickers;
+
+  if (typeof pickerWindow.showOpenFilePicker === "function") {
+    try {
+      const [handle] = await pickerWindow.showOpenFilePicker({
+        multiple: false,
+        types: TEI_FILE_TYPES,
+      });
+      const file = await handle.getFile();
+      const xml = await file.text();
+      return {
+        xml,
+        fileName: file.name,
+        handle,
+        cancelled: false,
+      };
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return { xml: "", fileName: "", handle: null, cancelled: true };
+      }
+      throw err;
+    }
+  }
+
+  // Fallback using a hidden file input
+  return new Promise<OpenTeiFileResult>((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".xml,application/xml,text/xml";
+
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) {
+        resolve({ xml: "", fileName: "", handle: null, cancelled: true });
+        return;
+      }
+      try {
+        const xml = await file.text();
+        resolve({ xml, fileName: file.name, handle: null, cancelled: false });
+      } catch (err) {
+        reject(err);
+      }
+    });
+
+    input.addEventListener("cancel", () => {
+      resolve({ xml: "", fileName: "", handle: null, cancelled: true });
+    });
+
+    input.click();
+  });
+}
