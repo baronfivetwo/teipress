@@ -7,6 +7,7 @@ export interface TeiAttrDefinition {
   type: "text" | "select";
   placeholder?: string;
   options?: { value: string; label: string }[];
+  allowCustom?: boolean;
 }
 
 export interface TeiTagDefinition {
@@ -145,7 +146,22 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
           { value: "inline", label: "inline" },
         ],
       },
-      { name: "type", label: "@type", type: "text", placeholder: "editorial" },
+      {
+        name: "type",
+        label: "@type",
+        type: "select",
+        allowCustom: true,
+        placeholder: "Custom note type",
+        options: [
+          { value: "", label: "(none)" },
+          { value: "editorial", label: "editorial" },
+          { value: "authorial", label: "authorial" },
+          { value: "textual", label: "textual" },
+          { value: "explanatory", label: "explanatory" },
+          { value: "bibliographic", label: "bibliographic" },
+          { value: "translation", label: "translation" },
+        ],
+      },
     ],
   },
 
@@ -212,7 +228,23 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     accentColor: "#334155",
     defaultAttrs: { type: "stanza" },
     attrs: [
-      { name: "type", label: "@type", type: "text", placeholder: "stanza" },
+      {
+        name: "type",
+        label: "@type",
+        type: "select",
+        allowCustom: true,
+        placeholder: "Custom line group type",
+        options: [
+          { value: "", label: "(none)" },
+          { value: "stanza", label: "stanza" },
+          { value: "couplet", label: "couplet" },
+          { value: "tercet", label: "tercet" },
+          { value: "quatrain", label: "quatrain" },
+          { value: "sonnet", label: "sonnet" },
+          { value: "refrain", label: "refrain" },
+          { value: "canto", label: "canto" },
+        ],
+      },
     ],
   },
   {
@@ -233,7 +265,31 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     accentColor: "#334155",
     defaultAttrs: { type: "section" },
     attrs: [
-      { name: "type", label: "@type", type: "text", placeholder: "chapter" },
+      {
+        name: "type",
+        label: "@type",
+        type: "select",
+        allowCustom: true,
+        placeholder: "Custom division type",
+        options: [
+          { value: "", label: "(none)" },
+          { value: "chapter", label: "chapter" },
+          { value: "section", label: "section" },
+          { value: "part", label: "part" },
+          { value: "book", label: "book" },
+          { value: "volume", label: "volume" },
+          { value: "preface", label: "preface" },
+          { value: "introduction", label: "introduction" },
+          { value: "prologue", label: "prologue" },
+          { value: "epilogue", label: "epilogue" },
+          { value: "letter", label: "letter" },
+          { value: "entry", label: "entry" },
+          { value: "poem", label: "poem" },
+          { value: "act", label: "act" },
+          { value: "scene", label: "scene" },
+          { value: "appendix", label: "appendix" },
+        ],
+      },
     ],
   },
 ];

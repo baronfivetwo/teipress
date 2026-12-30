@@ -16,7 +16,7 @@ interface ValidationResponse {
 
 export function useTeiValidation(
   xml: string,
-  endpoint = "http://localhost:8080/api/validate",
+  endpoint = "/api/validate",
   delayMs = 500
 ) {
   const [issues, setIssues] = useState<ValidationIssue[]>([]);
