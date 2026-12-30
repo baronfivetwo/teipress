@@ -13,7 +13,7 @@ import {
 import { createValidationPlugin, validationPluginKey } from "./validationPlugin";
 import { useTeiValidation } from "./useTeiValidation";
 import { getSelectionSnapshot, type SelectionSnapshot } from "./selectionUtils";
-import { TeiToolbar } from "./TeiToolbar";
+import { TeiToolbar, type WrapWidth } from "./TeiToolbar";
 import { TeiAttributeInspector } from "./TeiAttributeInspector";
 import { openTeiFile, saveTeiFile, type TeiFileHandle } from "./fileUtils";
 
@@ -34,11 +34,8 @@ function createFallbackDoc() {
             content: [
               {
                 type: "div",
-                attrs: { type: "section" },
-                content: [
-                  { type: "head", content: [{ type: "text", text: "Untitled" }] },
-                  { type: "p", content: [] },
-                ],
+                attrs: { type: "" },
+                content: [{ type: "p", content: [] }],
               },
             ],
           },
@@ -91,7 +88,7 @@ export function TeiEditor({
     isError?: boolean;
   } | null>(null);
   const [snapshot, setSnapshot] = useState<SelectionSnapshot | null>(null);
-  const [wrap80, setWrap80] = useState(true);
+  const [wrapWidth, setWrapWidth] = useState<WrapWidth>("120");
 
   const isDirty = xmlOutput !== lastSavedXml;
   const { issues, isValid, isValidating } = useTeiValidation(xmlOutput);
@@ -161,6 +158,31 @@ export function TeiEditor({
         isError: true,
       });
     }
+  }, [isDirty]);
+
+  const handleClose = useCallback(() => {
+    if (
+      isDirty &&
+      !window.confirm(
+        "You have unsaved changes. Discard them and close the current document?"
+      )
+    ) {
+      return;
+    }
+
+    const blankDoc = parseTeiXml(INITIAL_TEI_XML);
+    const blankSerialized = serializeTeiXml(blankDoc);
+
+    fileHandleRef.current = null;
+    setFileName("untitled.tei.xml");
+    setLoadedSource((prev) => ({
+      xml: INITIAL_TEI_XML,
+      version: (prev?.version ?? 0) + 1,
+    }));
+    setXmlOutput(blankSerialized);
+    setLastSavedXml(blankSerialized);
+    setFileStatus({ message: "Closed document" });
+    onXmlChangeRef.current?.(blankSerialized);
   }, [isDirty]);
 
   // Standard word-processor keyboard shortcuts: Ctrl/Cmd+S, Ctrl/Cmd+Shift+S, Ctrl/Cmd+O
@@ -273,6 +295,8 @@ export function TeiEditor({
 
   const errorMessage =
     parseError ?? (fileStatus?.isError ? fileStatus.message : null);
+  const wrapClass =
+    wrapWidth === "off" ? "" : `tei-wrap-${wrapWidth}`;
 
   return (
     <div className="tei-editor-shell">
@@ -280,8 +304,8 @@ export function TeiEditor({
       <TeiToolbar
         view={editorView}
         snapshot={snapshot}
-        wrap80={wrap80}
-        onToggleWrap80={() => setWrap80((prev) => !prev)}
+        wrapWidth={wrapWidth}
+        onWrapWidthChange={setWrapWidth}
         fileName={fileName}
         isDirty={isDirty}
         fileStatusMessage={
@@ -290,6 +314,7 @@ export function TeiEditor({
         onOpen={() => void handleOpen()}
         onSave={() => void handleSave(false)}
         onSaveAs={() => void handleSave(true)}
+        onClose={handleClose}
       />
 
       {/* Validation Status Bar */}
@@ -315,7 +340,7 @@ export function TeiEditor({
       <div className="tei-workspace-grid">
         <div
           ref={editorHostRef}
-          className={`tei-editor-canvas ${wrap80 ? "tei-wrap-80" : ""}`}
+          className={`tei-editor-canvas ${wrapClass}`}
         />
         <TeiAttributeInspector view={editorView} snapshot={snapshot} />
       </div>
@@ -323,7 +348,7 @@ export function TeiEditor({
       {/* Serialized XML Preview */}
       <div>
         <div className="tei-xml-header">Serialized TEI XML</div>
-        <pre className={`tei-xml-preview ${wrap80 ? "tei-wrap-80" : ""}`}>
+        <pre className={`tei-xml-preview ${wrapClass}`}>
           <code>{xmlOutput}</code>
         </pre>
       </div>

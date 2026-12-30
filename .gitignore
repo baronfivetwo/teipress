@@ -6,25 +6,59 @@ build/
 !**/src/test/**/target/
 !**/src/main/**/build/
 !**/src/test/**/build/
+.m2/
 .mvn/wrapper/maven-wrapper.jar
+*.jar
+*.war
+*.ear
 *.log
 hs_err_pid*
 replay_pid*
+*.hprof
+*.jfr
 
-### Local Config & Secrets ###
+### Distribution & Installer Artifacts (jlink / jpackage) ###
+custom-jre/
+jpackage-input/
+jpackage-temp/
+*.deb
+*.rpm
+*.AppImage
+*.msi
+*.exe
+*.dmg
+*.pkg
+*.app/
+*.zip
+*.tar.gz
+*.tgz
+
+### Generated Static Frontend Bundle (if copied manually into resources) ###
+src/main/resources/static/*
+!src/main/resources/static/.gitkeep
+
+### Local Config, Secrets & Code-Signing Certificates ###
 .env
 .env.*
 !.env.example
 application-local.properties
 application-local.yml
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pem
+*.key
 
 ### Frontend (Node / Vite / TypeScript) ###
+frontend/node/
 node_modules/
 dist/
 dist-ssr/
 *.local
 *.tsbuildinfo
 .vite/
+.eslintcache
 coverage/
 npm-debug.log*
 yarn-debug.log*
@@ -54,8 +88,11 @@ pnpm-debug.log*
 
 ### OS & Temp Files ###
 .DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Desktop.ini
 Thumbs.db
 *.swp
 *.swo
 *~
-

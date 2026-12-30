@@ -371,7 +371,7 @@ export const teiSchema = new Schema({
   },
 });
 
-export const INITIAL_TEI_XML = `<text xmlns="http://www.tei-c.org/ns/1.0"><body><div type="chapter"><head>Chapter 1</head><p>Call me <persName ref="#ishmael">Ishmael</persName>. Some years ago—never mind how long precisely—I sailed from <placeName ref="#nantucket">Nantucket</placeName> on <date when="1851-10-18">October 18, 1851</date>.</p></div></body></text>`;
+export const INITIAL_TEI_XML = `<text xmlns="http://www.tei-c.org/ns/1.0"><body><div><p></p></div></body></text>`;
 
 export function parseTeiXml(xmlString: string): Node {
   const parser = DOMParser.fromSchema(teiSchema);

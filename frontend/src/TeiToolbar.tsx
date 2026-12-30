@@ -15,30 +15,34 @@ import {
   toggleTeiMark,
 } from "./teiCommands";
 
+export type WrapWidth = "80" | "100" | "120" | "150" | "off";
+
 interface TeiToolbarProps {
   view: EditorView | null;
   snapshot: SelectionSnapshot | null;
-  wrap80: boolean;
-  onToggleWrap80: () => void;
+  wrapWidth: WrapWidth;
+  onWrapWidthChange: (width: WrapWidth) => void;
   fileName: string;
   isDirty: boolean;
   fileStatusMessage: string | null;
   onOpen: () => void;
   onSave: () => void;
   onSaveAs: () => void;
+  onClose: () => void;
 }
 
 export function TeiToolbar({
   view,
   snapshot,
-  wrap80,
-  onToggleWrap80,
+  wrapWidth,
+  onWrapWidthChange,
   fileName,
   isDirty,
   fileStatusMessage,
   onOpen,
   onSave,
   onSaveAs,
+  onClose,
 }: TeiToolbarProps) {
   if (!view || !snapshot) return null;
 
@@ -80,6 +84,14 @@ export function TeiToolbar({
             title="Save TEI XML as a new file (Ctrl/Cmd+Shift+S)"
           >
             Save As…
+          </button>
+          <button
+            type="button"
+            className="tei-file-btn"
+            onClick={onClose}
+            title="Close current document and clear the editor"
+          >
+            Close
           </button>
         </div>
 
@@ -126,18 +138,27 @@ export function TeiToolbar({
         </nav>
 
         <div className="tei-history-controls">
-          <button
-            type="button"
-            className={`tei-tag-btn ${wrap80 ? "is-active" : ""}`}
-            aria-pressed={wrap80}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              onToggleWrap80();
-            }}
-            title="Toggle 80-character word wrap"
-          >
-            80ch wrap
-          </button>
+          <div className="tei-wrap-switcher" role="group" aria-label="Word wrap width">
+            {(["80", "100", "120", "150", "off"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={`tei-wrap-btn ${wrapWidth === option ? "is-active" : ""}`}
+                aria-pressed={wrapWidth === option}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onWrapWidthChange(option);
+                }}
+                title={
+                  option === "off"
+                    ? "Disable fixed-width word wrap (full width)"
+                    : `Wrap text at ${option} characters`
+                }
+              >
+                {option === "off" ? "Full" : `${option}ch`}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             className="tei-tag-btn"

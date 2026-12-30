@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { EditorView } from "prosemirror-view";
 import { TEI_TAG_MAP, type TeiAttrDefinition } from "./teiTagRegistry";
 import type { SelectionSnapshot } from "./selectionUtils";
@@ -13,6 +14,8 @@ interface TeiAttributeInspectorProps {
   snapshot: SelectionSnapshot | null;
 }
 
+const CUSTOM_SENTINEL = "__custom__";
+
 function AttrField({
   def,
   value,
@@ -22,30 +25,65 @@ function AttrField({
   value: string;
   onChange: (next: string) => void;
 }) {
+  const [customMode, setCustomMode] = useState(false);
+
+  if (def.type === "select") {
+    const options = def.options ?? [];
+    const isPreset = options.some((opt) => opt.value === value);
+    const showCustomInput =
+      Boolean(def.allowCustom) && (customMode || (!isPreset && value !== ""));
+    const selectValue = showCustomInput ? CUSTOM_SENTINEL : value;
+
+    return (
+      <div className="tei-inspector-field">
+        <label className="tei-inspector-field">
+          <span className="tei-inspector-label">{def.label}</span>
+          <select
+            className="tei-inspector-input"
+            value={selectValue}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === CUSTOM_SENTINEL) {
+                setCustomMode(true);
+              } else {
+                setCustomMode(false);
+                onChange(next);
+              }
+            }}
+          >
+            {options.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+            {def.allowCustom && (
+              <option value={CUSTOM_SENTINEL}>Custom…</option>
+            )}
+          </select>
+        </label>
+        {showCustomInput && (
+          <input
+            type="text"
+            className="tei-inspector-input"
+            value={value}
+            placeholder={def.placeholder ?? "Enter custom value"}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        )}
+      </div>
+    );
+  }
+
   return (
     <label className="tei-inspector-field">
       <span className="tei-inspector-label">{def.label}</span>
-      {def.type === "select" ? (
-        <select
-          className="tei-inspector-input"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          {def.options?.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          type="text"
-          className="tei-inspector-input"
-          value={value}
-          placeholder={def.placeholder}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      )}
+      <input
+        type="text"
+        className="tei-inspector-input"
+        value={value}
+        placeholder={def.placeholder}
+        onChange={(e) => onChange(e.target.value)}
+      />
     </label>
   );
 }
@@ -126,7 +164,7 @@ export function TeiAttributeInspector({
                 <div className="tei-inspector-fields">
                   {def.attrs.map((attrDef) => (
                     <AttrField
-                      key={attrDef.name}
+                      key={`${markInfo.name}-${markInfo.from}-${attrDef.name}`}
                       def={attrDef}
                       value={markInfo.attrs[attrDef.name] ?? ""}
                       onChange={(val) =>
@@ -159,7 +197,7 @@ export function TeiAttributeInspector({
           <div className="tei-inspector-fields">
             {lgDef.attrs.map((attrDef) => (
               <AttrField
-                key={attrDef.name}
+                key={`${snapshot.enclosingLg!.pos}-${attrDef.name}`}
                 def={attrDef}
                 value={snapshot.enclosingLg!.attrs[attrDef.name] ?? ""}
                 onChange={(val) =>
@@ -180,7 +218,7 @@ export function TeiAttributeInspector({
           <div className="tei-inspector-fields">
             {divDef.attrs.map((attrDef) => (
               <AttrField
-                key={attrDef.name}
+                key={`${snapshot.enclosingDiv!.pos}-${attrDef.name}`}
                 def={attrDef}
                 value={snapshot.enclosingDiv!.attrs[attrDef.name] ?? ""}
                 onChange={(val) =>
