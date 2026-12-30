@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.hds.teieditor</groupId>
 	<artifactId>TEIEditor</artifactId>
-	<version>0.0.1-SNAPSHOT</version>
+	<version>${revision}</version>
 	<name>TeiPress</name>
 	<description>TeiPress — Scholarly TEI XML Word Processor and RelaxNG Schema Validator</description>
 	<url/>
@@ -28,6 +28,7 @@
 	</scm>
 
 	<properties>
+		<revision>1.0.0-SNAPSHOT</revision>
 		<java.version>21</java.version>
 		<node.version>v22.14.0</node.version>
 		<skipFrontend>false</skipFrontend>
@@ -123,6 +124,9 @@
 						<phase>generate-resources</phase>
 						<configuration>
 							<arguments>run build</arguments>
+							<environmentVariables>
+								<VITE_APP_VERSION>${revision}</VITE_APP_VERSION>
+							</environmentVariables>
 						</configuration>
 					</execution>
 				</executions>
@@ -160,6 +164,13 @@
 				<configuration>
 					<executable>true</executable>
 				</configuration>
+				<executions>
+					<execution>
+						<goals>
+							<goal>build-info</goal>
+						</goals>
+					</execution>
+				</executions>
 			</plugin>
 		</plugins>
 	</build>

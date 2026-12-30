@@ -7,6 +7,13 @@ type ThemePreference = "system" | "light" | "dark";
 const THEME_STORAGE_KEY = "teipress-theme";
 const LEGACY_THEME_STORAGE_KEY = "tei-editor-theme";
 
+const RAW_APP_VERSION = import.meta.env.VITE_APP_VERSION?.trim();
+const APP_VERSION = RAW_APP_VERSION
+  ? RAW_APP_VERSION.startsWith("v")
+    ? RAW_APP_VERSION
+    : `v${RAW_APP_VERSION}`
+  : "dev";
+
 function loadInitialTheme(): ThemePreference {
   try {
     const saved =
@@ -44,6 +51,9 @@ export default function App() {
       <header className="tei-app-header">
         <div className="tei-app-brand">
           <h1 className="tei-app-title">TeiPress</h1>
+          <span className="tei-app-version" title="Application version">
+            {APP_VERSION}
+          </span>
           <span className="tei-app-subtitle">TEI XML Editor</span>
         </div>
         <div

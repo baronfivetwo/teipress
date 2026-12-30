@@ -66,7 +66,7 @@ npm run lint
 
 ## Building & Packaging
 
-All `jpackage` profiles bundle the compiled React frontend, Spring Boot backend, and a trimmed Java 21 runtime (`jlink`) so end users do **not** need Java or Node.js installed. Override the release version on any installer build with `-Djpackage.appVersion=1.2.0` (must be numeric `MAJOR.MINOR.PATCH` with `MAJOR >= 1` for macOS/Windows).
+All `jpackage` profiles bundle the compiled React frontend, Spring Boot backend, and a trimmed Java 21 runtime (`jlink`) so end users do **not** need Java or Node.js installed. Override the release version on any build with `-Drevision=1.2.0 -Djpackage.appVersion=1.2.0` (the `jpackage` version must be numeric `MAJOR.MINOR.PATCH` with `MAJOR >= 1` for macOS/Windows; `revision` is automatically injected into both Spring Boot `build-info` and the TeiPress UI version badge).
 
 ### 1. Unified Executable Fat JAR (Cross-Platform)
 Bundles the compiled React frontend into Spring Boot's static resources:
