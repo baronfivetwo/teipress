@@ -26,7 +26,7 @@ build-and-test:
     - when: always
   script:
     - ./mvnw -B clean verify
-    - ./frontend/node/npm --prefix frontend run lint
+    - PATH="$PWD/frontend/node:$PATH" npm --prefix frontend run lint
 
 # Runs automatically on v* tags, or manually on any branch to test .deb builds before tagging
 package-deb:
