@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build-and-test:
+    name: Build, Lint & Test (Linux)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Cache frontend Node runtime
+        uses: actions/cache@v4
+        with:
+          path: |
+            frontend/node
+            frontend/node_modules
+          key: frontend-${{ runner.os }}-${{ hashFiles('pom.xml', 'frontend/package-lock.json') }}
+          restore-keys: |
+            frontend-${{ runner.os }}-
+
+      - name: Build and test (Maven + Vite)
+        run: ./mvnw -B clean verify
+
+      - name: Lint frontend
+        run: ./frontend/node/npm --prefix frontend run lint
