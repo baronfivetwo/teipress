@@ -1,4 +1,5 @@
 import { DOMParser, Schema, type Mark, type Node } from "prosemirror-model";
+import { DEFAULT_TEI_HEADER_XML, indentXmlBlock } from "./teiHeaderUtils";
 
 const TEI_NS = "http://www.tei-c.org/ns/1.0";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -56,7 +57,7 @@ export const teiSchema = new Schema({
       },
     },
     div: {
-      content: "head? ((p | quote | lg)+ div* | div+)",
+      content: "head? ((p | block_quote | lg)+ div* | div+)",
       attrs: {
         type: { default: "" },
       },
@@ -94,14 +95,31 @@ export const teiSchema = new Schema({
         return ["p", { "data-tei-tag": "p" }, 0];
       },
     },
-    quote: {
+    block_quote: {
       content: "inline*",
+      attrs: {
+        source: { default: "" },
+        type: { default: "" },
+      },
       parseDOM: [
-        { tag: "blockquote[data-tei-tag='quote']" },
-        { tag: "quote" },
+        {
+          tag: "blockquote[data-tei-tag='quote']",
+          getAttrs: (dom) => ({
+            source: readAttr(dom as HTMLElement, "data-source"),
+            type: readAttr(dom as HTMLElement, "data-type"),
+          }),
+        },
+        {
+          tag: "quote",
+          context: "div/",
+          getAttrs: (dom) => ({
+            source: readAttr(dom as HTMLElement, "source", "data-source"),
+            type: readAttr(dom as HTMLElement, "type", "data-type"),
+          }),
+        },
       ],
-      toDOM() {
-        return ["blockquote", { "data-tei-tag": "quote" }, 0];
+      toDOM(node) {
+        return ["blockquote", toDataAttrs("quote", node.attrs), 0];
       },
     },
     lg: {
@@ -368,10 +386,35 @@ export const teiSchema = new Schema({
         return ["span", toDataAttrs("note", mark.attrs), 0];
       },
     },
+    quote: {
+      attrs: {
+        source: { default: "" },
+        type: { default: "" },
+      },
+      parseDOM: [
+        {
+          tag: "span[data-tei-tag='quote']",
+          getAttrs: (dom) => ({
+            source: readAttr(dom as HTMLElement, "data-source"),
+            type: readAttr(dom as HTMLElement, "data-type"),
+          }),
+        },
+        {
+          tag: "quote",
+          getAttrs: (dom) => ({
+            source: readAttr(dom as HTMLElement, "source", "data-source"),
+            type: readAttr(dom as HTMLElement, "type", "data-type"),
+          }),
+        },
+      ],
+      toDOM(mark) {
+        return ["span", toDataAttrs("quote", mark.attrs), 0];
+      },
+    },
   },
 });
 
-export const INITIAL_TEI_XML = `<text xmlns="http://www.tei-c.org/ns/1.0"><body><div><p></p></div></body></text>`;
+export const INITIAL_TEI_XML = `<TEI xmlns="http://www.tei-c.org/ns/1.0">\n${indentXmlBlock(DEFAULT_TEI_HEADER_XML, 1)}\n  <text>\n    <body>\n      <div>\n        <p></p>\n      </div>\n    </body>\n  </text>\n</TEI>`;
 
 export function parseTeiXml(xmlString: string): Node {
   const parser = DOMParser.fromSchema(teiSchema);
@@ -399,14 +442,19 @@ export function parseTeiXml(xmlString: string): Node {
   ])!;
 }
 
-export function serializeTeiXml(doc: Node): string {
-  return serializeNode(doc, 0).trim();
+export function serializeTeiXml(
+  doc: Node,
+  headerXml: string = DEFAULT_TEI_HEADER_XML
+): string {
+  const indentedHeader = indentXmlBlock(headerXml, 1);
+  const indentedText = serializeNode(doc, 1).trimEnd();
+  return `<TEI xmlns="${TEI_NS}">\n${indentedHeader}\n${indentedText}\n</TEI>`;
 }
 
 function serializeNode(node: Node, depth: number): string {
   const indent = "  ".repeat(depth);
 
-  // Root wrapper `doc` delegates directly to its child (<text>) at depth 0
+  // Root wrapper `doc` delegates directly to its child (<text>) at the given depth
   if (node.type.name === "doc") {
     let out = "";
     node.forEach((child) => {
@@ -416,14 +464,15 @@ function serializeNode(node: Node, depth: number): string {
   }
 
   // Map ProseMirror internal node names back to exact TEI element names
-  const tagName = node.type.name === "tei_text" ? "text" : node.type.name;
+  const tagName =
+    node.type.name === "tei_text"
+      ? "text"
+      : node.type.name === "block_quote"
+        ? "quote"
+        : node.type.name;
 
-  // Build attributes (add TEI namespace on root <text>)
-  const attrsObj: Record<string, unknown> = { ...node.attrs };
-  if (tagName === "text") {
-    attrsObj.xmlns = TEI_NS;
-  }
-  const attrs = formatAttrs(attrsObj);
+  // Build attributes (<TEI> root carries the TEI namespace)
+  const attrs = formatAttrs({ ...node.attrs });
 
   // Empty leaf nodes (e.g., <pb/> or <lb/> milestone tags)
   if (node.isLeaf && !node.isTextblock) {

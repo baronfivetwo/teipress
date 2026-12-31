@@ -158,7 +158,12 @@ export function getSelectionSnapshot(state: EditorState): SelectionSnapshot {
   for (let depth = 1; depth <= $from.depth; depth++) {
     const node = $from.node(depth);
     const pos = $from.before(depth);
-    const tagName = node.type.name === "tei_text" ? "text" : node.type.name;
+    const tagName =
+      node.type.name === "tei_text"
+        ? "text"
+        : node.type.name === "block_quote"
+          ? "quote"
+          : node.type.name;
     const attrs = normalizeAttrs(node.attrs);
 
     const summary = attrs.type ? `@type="${attrs.type}"` : undefined;

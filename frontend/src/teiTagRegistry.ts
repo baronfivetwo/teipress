@@ -164,6 +164,18 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
       },
     ],
   },
+  {
+    name: "quote",
+    label: "quote",
+    kind: "mark",
+    group: "editorial",
+    description: "Inline quotation within a paragraph or line",
+    accentColor: "#b45309",
+    attrs: [
+      { name: "source", label: "@source", type: "text", placeholder: "#bibl-id" },
+      { name: "type", label: "@type", type: "text", placeholder: "epigraph" },
+    ],
+  },
 
   // Milestones (inline atomic leaf nodes)
   {
@@ -207,15 +219,6 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     kind: "block",
     group: "structure",
     description: "Section heading",
-    accentColor: "#334155",
-    attrs: [],
-  },
-  {
-    name: "quote",
-    label: "quote",
-    kind: "block",
-    group: "structure",
-    description: "Block quotation",
     accentColor: "#334155",
     attrs: [],
   },

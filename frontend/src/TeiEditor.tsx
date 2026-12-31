@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EditorState } from "prosemirror-state";
+import { EditorState, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { baseKeymap, splitBlock, toggleMark } from "prosemirror-commands";
 import { history, redo, undo } from "prosemirror-history";
@@ -10,11 +10,16 @@ import {
   serializeTeiXml,
   teiSchema,
 } from "./TeiSchema";
+import {
+  DEFAULT_TEI_HEADER_XML,
+  extractTeiHeader,
+} from "./teiHeaderUtils";
 import { createValidationPlugin, validationPluginKey } from "./validationPlugin";
 import { useTeiValidation } from "./useTeiValidation";
 import { getSelectionSnapshot, type SelectionSnapshot } from "./selectionUtils";
-import { TeiToolbar, type WrapWidth } from "./TeiToolbar";
+import { TeiToolbar, type EditorTab, type WrapWidth } from "./TeiToolbar";
 import { TeiAttributeInspector } from "./TeiAttributeInspector";
+import { TeiHeaderEditor } from "./TeiHeaderEditor";
 import { openTeiFile, saveTeiFile, type TeiFileHandle } from "./fileUtils";
 
 interface TeiEditorProps {
@@ -63,12 +68,17 @@ export function TeiEditor({
   const activeSourceXml = loadedSource?.xml ?? initialXml;
   const docVersion = loadedSource?.version ?? 0;
 
-  const { initialDoc, parseError } = useMemo(() => {
+  const { initialDoc, initialHeaderXml, parseError } = useMemo(() => {
     try {
-      return { initialDoc: parseTeiXml(activeSourceXml), parseError: null };
+      return {
+        initialDoc: parseTeiXml(activeSourceXml),
+        initialHeaderXml: extractTeiHeader(activeSourceXml),
+        parseError: null,
+      };
     } catch (err) {
       return {
         initialDoc: createFallbackDoc(),
+        initialHeaderXml: DEFAULT_TEI_HEADER_XML,
         parseError:
           err instanceof Error ? err.message : "Failed to parse TEI XML.",
       };
@@ -77,10 +87,18 @@ export function TeiEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeSourceXml, docVersion]);
 
+  const [headerXml, setHeaderXml] = useState(() => initialHeaderXml);
+  const headerXmlRef = useRef(headerXml);
+  useEffect(() => {
+    headerXmlRef.current = headerXml;
+  }, [headerXml]);
+
   const [editorView, setEditorView] = useState<EditorView | null>(null);
-  const [xmlOutput, setXmlOutput] = useState(() => serializeTeiXml(initialDoc));
+  const [xmlOutput, setXmlOutput] = useState(() =>
+    serializeTeiXml(initialDoc, initialHeaderXml)
+  );
   const [lastSavedXml, setLastSavedXml] = useState(() =>
-    serializeTeiXml(initialDoc)
+    serializeTeiXml(initialDoc, initialHeaderXml)
   );
   const [fileName, setFileName] = useState("untitled.tei.xml");
   const [fileStatus, setFileStatus] = useState<{
@@ -89,9 +107,22 @@ export function TeiEditor({
   } | null>(null);
   const [snapshot, setSnapshot] = useState<SelectionSnapshot | null>(null);
   const [wrapWidth, setWrapWidth] = useState<WrapWidth>("120");
+  const [activeTab, setActiveTab] = useState<EditorTab>("manuscript");
 
   const isDirty = xmlOutput !== lastSavedXml;
   const { issues, isValid, isValidating } = useTeiValidation(xmlOutput);
+
+  const handleHeaderXmlChange = useCallback(
+    (nextHeaderXml: string) => {
+      headerXmlRef.current = nextHeaderXml;
+      setHeaderXml(nextHeaderXml);
+      const doc = viewRef.current?.state.doc ?? initialDoc;
+      const serialized = serializeTeiXml(doc, nextHeaderXml);
+      setXmlOutput(serialized);
+      onXmlChangeRef.current?.(serialized);
+    },
+    [initialDoc]
+  );
 
   const handleSave = useCallback(
     async (forceSaveAs = false) => {
@@ -138,11 +169,14 @@ export function TeiEditor({
       const result = await openTeiFile();
       if (result.cancelled) return;
 
-      // Validate that the XML parses cleanly before replacing current editor state
+      // Validate that both <text> and <teiHeader> parse cleanly before replacing current editor state
       const parsed = parseTeiXml(result.xml);
-      const serialized = serializeTeiXml(parsed);
+      const parsedHeader = extractTeiHeader(result.xml);
+      const serialized = serializeTeiXml(parsed, parsedHeader);
 
       fileHandleRef.current = result.handle;
+      headerXmlRef.current = parsedHeader;
+      setHeaderXml(parsedHeader);
       setFileName(result.fileName);
       setLoadedSource((prev) => ({
         xml: result.xml,
@@ -151,6 +185,7 @@ export function TeiEditor({
       setXmlOutput(serialized);
       setLastSavedXml(serialized);
       setFileStatus({ message: `Opened ${result.fileName}` });
+      onXmlChangeRef.current?.(serialized);
     } catch (err) {
       setFileStatus({
         message:
@@ -171,10 +206,13 @@ export function TeiEditor({
     }
 
     const blankDoc = parseTeiXml(INITIAL_TEI_XML);
-    const blankSerialized = serializeTeiXml(blankDoc);
+    const blankSerialized = serializeTeiXml(blankDoc, DEFAULT_TEI_HEADER_XML);
 
     fileHandleRef.current = null;
+    headerXmlRef.current = DEFAULT_TEI_HEADER_XML;
+    setHeaderXml(DEFAULT_TEI_HEADER_XML);
     setFileName("untitled.tei.xml");
+    setActiveTab("manuscript");
     setLoadedSource((prev) => ({
       xml: INITIAL_TEI_XML,
       version: (prev?.version ?? 0) + 1,
@@ -232,22 +270,23 @@ export function TeiEditor({
             "Mod-i": toggleMark(teiSchema.marks.hi, { rend: "italic" }),
             "Mod-b": toggleMark(teiSchema.marks.hi, { rend: "bold" }),
             "Shift-Enter": (editorState, dispatch) => {
-              const { $from } = editorState.selection;
+              const { $to, to } = editorState.selection;
               if (
-                !$from.parent.isTextblock ||
-                !$from.parent.canReplaceWith(
-                  $from.index(),
-                  $from.index(),
+                !$to.parent.isTextblock ||
+                !$to.parent.canReplaceWith(
+                  $to.index(),
+                  $to.index(),
                   teiSchema.nodes.lb
                 )
               ) {
                 return false;
               }
-              dispatch?.(
-                editorState.tr
-                  .replaceSelectionWith(teiSchema.nodes.lb.create())
-                  .scrollIntoView()
-              );
+              if (dispatch) {
+                const lbNode = teiSchema.nodes.lb.create();
+                const tr = editorState.tr.insert(to, lbNode);
+                tr.setSelection(TextSelection.create(tr.doc, to + lbNode.nodeSize));
+                dispatch(tr.scrollIntoView());
+              }
               return true;
             },
             Enter: splitBlock,
@@ -265,7 +304,10 @@ export function TeiEditor({
           setSnapshot(getSelectionSnapshot(nextState));
 
           if (tr.docChanged) {
-            const serialized = serializeTeiXml(nextState.doc);
+            const serialized = serializeTeiXml(
+              nextState.doc,
+              headerXmlRef.current
+            );
             setXmlOutput(serialized);
             onXmlChangeRef.current?.(serialized);
           }
@@ -275,7 +317,7 @@ export function TeiEditor({
       viewRef.current = view;
       setEditorView(view);
       setSnapshot(getSelectionSnapshot(state));
-      setXmlOutput(serializeTeiXml(state.doc));
+      setXmlOutput(serializeTeiXml(state.doc, headerXmlRef.current));
 
       return () => {
         view.destroy();
@@ -295,15 +337,16 @@ export function TeiEditor({
 
   const errorMessage =
     parseError ?? (fileStatus?.isError ? fileStatus.message : null);
-  const wrapClass =
-    wrapWidth === "off" ? "" : `tei-wrap-${wrapWidth}`;
+  const wrapClass = wrapWidth === "off" ? "" : `tei-wrap-${wrapWidth}`;
 
   return (
     <div className="tei-editor-shell">
-      {/* Contextual TEI Toolbar + File Bar */}
+      {/* Contextual TEI Toolbar + File Bar + View Tabs */}
       <TeiToolbar
         view={editorView}
         snapshot={snapshot}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
         wrapWidth={wrapWidth}
         onWrapWidthChange={setWrapWidth}
         fileName={fileName}
@@ -336,14 +379,26 @@ export function TeiEditor({
         </div>
       )}
 
-      {/* Main Workspace: Editor Canvas + Attribute Inspector */}
-      <div className="tei-workspace-grid">
+      {/* Main Manuscript Workspace (kept mounted so switching tabs preserves ProseMirror state/history) */}
+      <div
+        className={`tei-workspace-grid ${
+          activeTab !== "manuscript" ? "is-hidden" : ""
+        }`}
+      >
         <div
           ref={editorHostRef}
           className={`tei-editor-canvas ${wrapClass}`}
         />
         <TeiAttributeInspector view={editorView} snapshot={snapshot} />
       </div>
+
+      {/* Header Metadata Workspace (<teiHeader>) */}
+      {activeTab === "header" && (
+        <TeiHeaderEditor
+          headerXml={headerXml}
+          onHeaderXmlChange={handleHeaderXmlChange}
+        />
+      )}
 
       {/* Serialized XML Preview */}
       <div>
