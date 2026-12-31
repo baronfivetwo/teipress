@@ -107,6 +107,7 @@ export function TeiEditor({
   } | null>(null);
   const [snapshot, setSnapshot] = useState<SelectionSnapshot | null>(null);
   const [wrapWidth, setWrapWidth] = useState<WrapWidth>("120");
+  const [showTagLabels, setShowTagLabels] = useState(true);
   const [activeTab, setActiveTab] = useState<EditorTab>("manuscript");
 
   const isDirty = xmlOutput !== lastSavedXml;
@@ -349,6 +350,8 @@ export function TeiEditor({
         onTabChange={setActiveTab}
         wrapWidth={wrapWidth}
         onWrapWidthChange={setWrapWidth}
+        showTagLabels={showTagLabels}
+        onToggleTagLabels={() => setShowTagLabels((prev) => !prev)}
         fileName={fileName}
         isDirty={isDirty}
         fileStatusMessage={
@@ -362,19 +365,27 @@ export function TeiEditor({
 
       {/* Validation Status Bar */}
       <div
+        role="status"
+        aria-live="polite"
         className={`tei-validation-bar ${
           isValidating ? "is-validating" : isValid ? "is-valid" : "is-invalid"
         }`}
       >
-        {isValidating
-          ? "Validating against TEI schema..."
-          : isValid
-            ? "Valid TEI XML"
-            : `${issues.length} schema issue(s) found: ${issues.map((i) => i.message).join("; ")}`}
+        <span className="tei-status-icon" aria-hidden="true">
+          {isValidating ? "◌" : isValid ? "✓" : "⚠"}
+        </span>
+        <span>
+          {isValidating
+            ? "Validating against TEI schema..."
+            : isValid
+              ? "Valid TEI XML"
+              : `${issues.length} schema issue(s) found: ${issues.map((i) => i.message).join("; ")}`}
+        </span>
       </div>
 
       {errorMessage && (
         <div role="alert" className="tei-error-banner">
+          <span aria-hidden="true">⚠ </span>
           {errorMessage}
         </div>
       )}
@@ -387,7 +398,7 @@ export function TeiEditor({
       >
         <div
           ref={editorHostRef}
-          className={`tei-editor-canvas ${wrapClass}`}
+          className={`tei-editor-canvas ${wrapClass} ${showTagLabels ? "tei-show-labels" : ""}`}
         />
         <TeiAttributeInspector view={editorView} snapshot={snapshot} />
       </div>

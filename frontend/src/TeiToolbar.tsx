@@ -27,6 +27,8 @@ interface TeiToolbarProps {
   onTabChange: (tab: EditorTab) => void;
   wrapWidth: WrapWidth;
   onWrapWidthChange: (width: WrapWidth) => void;
+  showTagLabels: boolean;
+  onToggleTagLabels: () => void;
   fileName: string;
   isDirty: boolean;
   fileStatusMessage: string | null;
@@ -43,6 +45,8 @@ export function TeiToolbar({
   onTabChange,
   wrapWidth,
   onWrapWidthChange,
+  showTagLabels,
+  onToggleTagLabels,
   fileName,
   isDirty,
   fileStatusMessage,
@@ -84,7 +88,7 @@ export function TeiToolbar({
             onClick={onSave}
             title="Save TEI XML file (Ctrl/Cmd+S)"
           >
-            Save
+            {isDirty ? "Save*" : "Save"}
           </button>
           <button
             type="button"
@@ -131,12 +135,12 @@ export function TeiToolbar({
             {isDirty && (
               <span className="tei-file-dirty" title="Unsaved changes">
                 {" "}
-                • Modified
+                ● Modified
               </span>
             )}
           </span>
           {!isDirty && fileStatusMessage && (
-            <span className="tei-file-status">{fileStatusMessage}</span>
+            <span className="tei-file-status">✓ {fileStatusMessage}</span>
           )}
         </div>
       </div>
@@ -170,6 +174,18 @@ export function TeiToolbar({
         </nav>
 
         <div className="tei-history-controls">
+          <button
+            type="button"
+            className={`tei-tag-btn ${showTagLabels ? "is-active" : ""}`}
+            aria-pressed={showTagLabels}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              onToggleTagLabels();
+            }}
+            title="Toggle inline TEI tag labels in the manuscript (improves non-color readability)"
+          >
+            Tag labels
+          </button>
           <div className="tei-wrap-switcher" role="group" aria-label="Word wrap width">
             {(["80", "100", "120", "150", "off"] as const).map((option) => (
               <button
@@ -234,6 +250,7 @@ export function TeiToolbar({
                   key={tag.name}
                   type="button"
                   disabled={!allowed}
+                  aria-pressed={active}
                   className={`tei-tag-btn ${active ? "is-active" : ""}`}
                   style={{ "--tag-accent": tag.accentColor } as CSSProperties}
                   title={`${tag.description}${tag.shortcut ? ` (${tag.shortcut})` : ""}`}
@@ -261,6 +278,7 @@ export function TeiToolbar({
                   key={tag.name}
                   type="button"
                   disabled={!allowed}
+                  aria-pressed={active}
                   className={`tei-tag-btn ${active ? "is-active" : ""}`}
                   style={{ "--tag-accent": tag.accentColor } as CSSProperties}
                   title={`${tag.description}${tag.shortcut ? ` (${tag.shortcut})` : ""}`}
@@ -306,6 +324,7 @@ export function TeiToolbar({
             <button
               type="button"
               disabled={!canSetP}
+              aria-pressed={snapshot.activeBlock?.name === "p"}
               className={`tei-tag-btn ${snapshot.activeBlock?.name === "p" ? "is-active" : ""}`}
               title="Convert block to paragraph (<p>)"
               onMouseDown={(e) => {
@@ -318,6 +337,7 @@ export function TeiToolbar({
             <button
               type="button"
               disabled={!headActive && !canSetHead}
+              aria-pressed={headActive}
               className={`tei-tag-btn ${headActive ? "is-active" : ""}`}
               title={
                 headActive
@@ -334,6 +354,7 @@ export function TeiToolbar({
             <button
               type="button"
               disabled={!blockQuoteActive && !canSetQuote}
+              aria-pressed={blockQuoteActive}
               className={`tei-tag-btn ${blockQuoteActive ? "is-active" : ""}`}
               title={
                 blockQuoteActive

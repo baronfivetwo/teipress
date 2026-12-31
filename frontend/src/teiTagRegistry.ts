@@ -23,14 +23,14 @@ export interface TeiTagDefinition {
 }
 
 export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
-  // Entities (inline marks)
+  // Entities (inline marks) — Okabe-Ito color-blind-safe accents
   {
     name: "persName",
     label: "persName",
     kind: "mark",
     group: "entities",
     description: "Personal name",
-    accentColor: "#d97706",
+    accentColor: "#E69F00",
     attrs: [
       { name: "ref", label: "@ref", type: "text", placeholder: "#ishmael" },
     ],
@@ -41,7 +41,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     kind: "mark",
     group: "entities",
     description: "Geographic or place name",
-    accentColor: "#059669",
+    accentColor: "#009E73",
     attrs: [
       { name: "ref", label: "@ref", type: "text", placeholder: "#nantucket" },
     ],
@@ -52,7 +52,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     kind: "mark",
     group: "entities",
     description: "Organization name",
-    accentColor: "#2563eb",
+    accentColor: "#0072B2",
     attrs: [
       { name: "ref", label: "@ref", type: "text", placeholder: "#org-id" },
     ],
@@ -63,7 +63,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     kind: "mark",
     group: "entities",
     description: "Calendar date or temporal expression",
-    accentColor: "#7c3aed",
+    accentColor: "#CC79A7",
     attrs: [
       { name: "when", label: "@when", type: "text", placeholder: "1851-10-18" },
     ],
@@ -76,7 +76,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     kind: "mark",
     group: "editorial",
     description: "Typographically distinct / highlighted text",
-    accentColor: "#db2777",
+    accentColor: "#D55E00",
     shortcut: "Mod-i",
     defaultAttrs: { rend: "italic" },
     attrs: [
@@ -100,7 +100,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     kind: "mark",
     group: "editorial",
     description: "Linguistically emphasized text",
-    accentColor: "#c026d3",
+    accentColor: "#CC79A7",
     attrs: [],
   },
   {
@@ -109,7 +109,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     kind: "mark",
     group: "editorial",
     description: "Word or phrase in another language",
-    accentColor: "#0891b2",
+    accentColor: "#56B4E9",
     attrs: [
       { name: "xml:lang", label: "@xml:lang", type: "text", placeholder: "fr" },
     ],
@@ -120,7 +120,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     kind: "mark",
     group: "editorial",
     description: "Technical or glossary term",
-    accentColor: "#4f46e5",
+    accentColor: "#0072B2",
     attrs: [
       { name: "ref", label: "@ref", type: "text", placeholder: "#term-id" },
       { name: "type", label: "@type", type: "text", placeholder: "nautical" },
@@ -132,7 +132,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     kind: "mark",
     group: "editorial",
     description: "Inline editorial or textual note",
-    accentColor: "#ca8a04",
+    accentColor: "#D4B800",
     defaultAttrs: { place: "foot" },
     attrs: [
       {
@@ -170,7 +170,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     kind: "mark",
     group: "editorial",
     description: "Inline quotation within a paragraph or line",
-    accentColor: "#b45309",
+    accentColor: "#D55E00",
     attrs: [
       { name: "source", label: "@source", type: "text", placeholder: "#bibl-id" },
       { name: "type", label: "@type", type: "text", placeholder: "epigraph" },
