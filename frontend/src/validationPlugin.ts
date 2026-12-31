@@ -24,8 +24,14 @@ export function createValidationPlugin() {
           );
 
           newState.doc.descendants((node, pos) => {
-            // Highlight matching block/inline nodes (e.g., "div", "p", "head")
-            if (badTags.has(node.type.name)) {
+            const teiTagName =
+              node.type.name === "tei_text"
+                ? "text"
+                : node.type.name === "block_quote"
+                  ? "quote"
+                  : node.type.name;
+            // Highlight matching block/inline nodes (e.g., "div", "p", "head", "quote")
+            if (badTags.has(teiTagName)) {
               decorations.push(
                 Decoration.node(pos, pos + node.nodeSize, {
                   class: "tei-invalid-node",

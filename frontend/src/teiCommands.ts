@@ -74,9 +74,12 @@ export function insertTeiMilestone(
   const nodeType = teiSchema.nodes[milestoneName];
   if (!nodeType) return;
 
+  const { state } = view;
+  const insertPos = state.selection.to;
   const node = nodeType.create(attrs);
-  const tr = view.state.tr.replaceSelectionWith(node).scrollIntoView();
-  view.dispatch(tr);
+  const tr = state.tr.insert(insertPos, node);
+  tr.setSelection(TextSelection.create(tr.doc, insertPos + node.nodeSize));
+  view.dispatch(tr.scrollIntoView());
   view.focus();
 }
 
@@ -96,6 +99,12 @@ export function updateNodeAttr(
   view.dispatch(tr);
 }
 
+export function canDeleteNodeAt(view: EditorView, pos: number): boolean {
+  const $pos = view.state.doc.resolve(pos);
+  const index = $pos.index();
+  return $pos.parent.canReplace(index, index + 1);
+}
+
 export function deleteNodeAt(view: EditorView, pos: number) {
   const node = view.state.doc.nodeAt(pos);
   if (!node) return;
@@ -105,15 +114,106 @@ export function deleteNodeAt(view: EditorView, pos: number) {
   view.focus();
 }
 
+export function deleteLineGroupAt(view: EditorView, pos: number) {
+  const node = view.state.doc.nodeAt(pos);
+  if (!node) return;
+
+  if (canDeleteNodeAt(view, pos)) {
+    deleteNodeAt(view, pos);
+    return;
+  }
+
+  // If <lg> is the sole body block inside <div>, replace it with an empty <p> to keep valid TEI
+  const tr = view.state.tr.replaceWith(
+    pos,
+    pos + node.nodeSize,
+    teiSchema.nodes.p.create()
+  );
+  tr.setSelection(TextSelection.create(tr.doc, pos + 1));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+}
+
 export function setTeiBlockType(
   view: EditorView,
-  blockName: "p" | "head" | "quote"
+  blockName: "p" | "head" | "block_quote" | "l"
 ) {
   const nodeType = teiSchema.nodes[blockName];
   if (!nodeType) return;
 
   setBlockType(nodeType)(view.state, view.dispatch);
   view.focus();
+}
+
+export function canToggleHead(view: EditorView): boolean {
+  const { $from } = view.state.selection;
+  if ($from.depth < 2) return false;
+
+  const currentBlockName = $from.parent.type.name;
+  const parentContainer = $from.node($from.depth - 1);
+  if (currentBlockName === "head") {
+    const revertTarget = parentContainer.type.name === "lg" ? teiSchema.nodes.l : teiSchema.nodes.p;
+    return setBlockType(revertTarget)(view.state);
+  }
+
+  if (setBlockType(teiSchema.nodes.head)(view.state)) {
+    return true;
+  }
+
+  // Allow converting the sole <p>/<l> at the start of a <div> or <lg> by adding a trailing block
+  const indexInParent = $from.index($from.depth - 1);
+  return (
+    indexInParent === 0 &&
+    parentContainer.childCount === 1 &&
+    (parentContainer.type.name === "div" || parentContainer.type.name === "lg")
+  );
+}
+
+export function toggleTeiBlockType(
+  view: EditorView,
+  blockName: "head" | "block_quote"
+) {
+  const { state } = view;
+  const { $from } = state.selection;
+  if ($from.depth < 2) return;
+
+  const currentBlockName = $from.parent.type.name;
+  const parentContainer = $from.node($from.depth - 1);
+
+  if (blockName === "head") {
+    if (currentBlockName === "head") {
+      const revertTarget = parentContainer.type.name === "lg" ? "l" : "p";
+      setTeiBlockType(view, revertTarget);
+      return;
+    }
+
+    if (setBlockType(teiSchema.nodes.head)(state, view.dispatch)) {
+      view.focus();
+      return;
+    }
+
+    // Solo <p> in <div> or solo <l> in <lg>: append an empty sibling block first so <head> is valid
+    const indexInParent = $from.index($from.depth - 1);
+    if (
+      indexInParent === 0 &&
+      parentContainer.childCount === 1 &&
+      (parentContainer.type.name === "div" || parentContainer.type.name === "lg")
+    ) {
+      const trailingNode =
+        parentContainer.type.name === "lg"
+          ? teiSchema.nodes.l.create()
+          : teiSchema.nodes.p.create();
+      const tr = state.tr;
+      tr.insert($from.after(), trailingNode);
+      tr.setNodeMarkup($from.before(), teiSchema.nodes.head);
+      view.dispatch(tr.scrollIntoView());
+      view.focus();
+    }
+    return;
+  }
+
+  const targetName = currentBlockName === blockName ? "p" : blockName;
+  setTeiBlockType(view, targetName);
 }
 
 export function canInsertLineGroup(view: EditorView): boolean {

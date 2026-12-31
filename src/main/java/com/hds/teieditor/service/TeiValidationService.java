@@ -105,18 +105,17 @@ public class TeiValidationService {
     }
 
     /**
-     * Wraps a standalone <text> snippet from the starter editor into a minimal <TEI> document
-     * so standard TEI .rng schemas validate the body content cleanly.
+     * Wraps a standalone <text> snippet into a minimal <TEI> document so standard TEI .rng
+     * schemas validate legacy fragments cleanly, while passing full <TEI> documents straight through.
      */
     private String wrapIfFragment(String xml) {
         String trimmed = xml.trim();
-        if (trimmed.startsWith("<TEI")) {
+        String withoutXmlDecl = trimmed.replaceFirst("^<\\?xml[^>]*\\?>\\s*", "");
+        if (withoutXmlDecl.startsWith("<TEI")) {
             return trimmed;
         }
-        // Standard TEI namespace is http://tei-c.org
-        String normalizedText = trimmed
-        		//.replace("xmlns=\"http://tei-c.org\"", "")
-        		.replace("xmlns=\"http://www.tei-c.org/ns/1.0\"", "");
+        String normalizedText = withoutXmlDecl
+                .replace("xmlns=\"http://www.tei-c.org/ns/1.0\"", "");
         return """
             <TEI xmlns="http://www.tei-c.org/ns/1.0">
               <teiHeader>

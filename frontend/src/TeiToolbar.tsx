@@ -7,19 +7,24 @@ import { TEI_MARK_TAGS, TEI_MILESTONE_TAGS } from "./teiTagRegistry";
 import type { SelectionSnapshot } from "./selectionUtils";
 import {
   canInsertLineGroup,
+  canToggleHead,
   insertLineGroup,
   insertNewDiv,
   insertTeiMilestone,
   selectBreadcrumbNode,
   setTeiBlockType,
+  toggleTeiBlockType,
   toggleTeiMark,
 } from "./teiCommands";
 
 export type WrapWidth = "80" | "100" | "120" | "150" | "off";
+export type EditorTab = "manuscript" | "header";
 
 interface TeiToolbarProps {
   view: EditorView | null;
   snapshot: SelectionSnapshot | null;
+  activeTab: EditorTab;
+  onTabChange: (tab: EditorTab) => void;
   wrapWidth: WrapWidth;
   onWrapWidthChange: (width: WrapWidth) => void;
   fileName: string;
@@ -34,6 +39,8 @@ interface TeiToolbarProps {
 export function TeiToolbar({
   view,
   snapshot,
+  activeTab,
+  onTabChange,
   wrapWidth,
   onWrapWidthChange,
   fileName,
@@ -52,8 +59,10 @@ export function TeiToolbar({
   const canUndo = undo(view.state);
   const canRedo = redo(view.state);
   const canSetP = setBlockType(teiSchema.nodes.p)(view.state);
-  const canSetHead = setBlockType(teiSchema.nodes.head)(view.state);
-  const canSetQuote = setBlockType(teiSchema.nodes.quote)(view.state);
+  const canSetHead = canToggleHead(view);
+  const canSetQuote = setBlockType(teiSchema.nodes.block_quote)(view.state);
+  const headActive = snapshot.activeBlock?.name === "head";
+  const blockQuoteActive = snapshot.activeBlock?.name === "quote";
   const canAddLg = canInsertLineGroup(view);
 
   return (
@@ -95,6 +104,27 @@ export function TeiToolbar({
           </button>
         </div>
 
+        <div className="tei-view-tabs" role="tablist" aria-label="Document view">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "manuscript"}
+            className={`tei-view-tab ${activeTab === "manuscript" ? "is-active" : ""}`}
+            onClick={() => onTabChange("manuscript")}
+          >
+            Manuscript
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "header"}
+            className={`tei-view-tab ${activeTab === "header" ? "is-active" : ""}`}
+            onClick={() => onTabChange("header")}
+          >
+            Header Metadata
+          </button>
+        </div>
+
         <div className="tei-file-meta">
           <span className="tei-file-name">
             {fileName}
@@ -111,8 +141,10 @@ export function TeiToolbar({
         </div>
       </div>
 
-      {/* Top Row: Breadcrumb + History */}
-      <div className="tei-toolbar-top">
+      {/* Top Row: Breadcrumb + History (shown when editing manuscript) */}
+      {activeTab === "manuscript" && (
+        <>
+          <div className="tei-toolbar-top">
         <nav className="tei-breadcrumb" aria-label="TEI element path">
           {snapshot.path.map((item, idx) => (
             <span key={`${item.name}-${idx}`} className="tei-breadcrumb-segment">
@@ -285,27 +317,35 @@ export function TeiToolbar({
             </button>
             <button
               type="button"
-              disabled={!canSetHead}
-              className={`tei-tag-btn ${snapshot.activeBlock?.name === "head" ? "is-active" : ""}`}
-              title="Convert first block of section to heading (<head>)"
+              disabled={!headActive && !canSetHead}
+              className={`tei-tag-btn ${headActive ? "is-active" : ""}`}
+              title={
+                headActive
+                  ? "Convert heading back to paragraph (<p>)"
+                  : "Convert first block of section to heading (<head>)"
+              }
               onMouseDown={(e) => {
                 e.preventDefault();
-                setTeiBlockType(view, "head");
+                toggleTeiBlockType(view, "head");
               }}
             >
               &lt;head&gt;
             </button>
             <button
               type="button"
-              disabled={!canSetQuote}
-              className={`tei-tag-btn ${snapshot.activeBlock?.name === "quote" ? "is-active" : ""}`}
-              title="Convert block to quotation (<quote>)"
+              disabled={!blockQuoteActive && !canSetQuote}
+              className={`tei-tag-btn ${blockQuoteActive ? "is-active" : ""}`}
+              title={
+                blockQuoteActive
+                  ? "Convert block quotation back to paragraph (<p>)"
+                  : "Convert entire paragraph to a block quotation (<quote>)"
+              }
               onMouseDown={(e) => {
                 e.preventDefault();
-                setTeiBlockType(view, "quote");
+                toggleTeiBlockType(view, "block_quote");
               }}
             >
-              &lt;quote&gt;
+              block &lt;quote&gt;
             </button>
             <button
               type="button"
@@ -334,6 +374,8 @@ export function TeiToolbar({
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

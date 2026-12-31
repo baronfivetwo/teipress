@@ -3,8 +3,11 @@ import type { EditorView } from "prosemirror-view";
 import { TEI_TAG_MAP, type TeiAttrDefinition } from "./teiTagRegistry";
 import type { SelectionSnapshot } from "./selectionUtils";
 import {
+  canDeleteNodeAt,
+  deleteLineGroupAt,
   deleteNodeAt,
   removeTeiMark,
+  setTeiBlockType,
   updateNodeAttr,
   updateTeiMarkAttr,
 } from "./teiCommands";
@@ -188,11 +191,57 @@ export function TeiAttributeInspector({
         )
       )}
 
+      {/* Active Block Quote */}
+      {snapshot.activeBlock?.name === "quote" && TEI_TAG_MAP.quote && (
+        <div className="tei-inspector-card">
+          <div className="tei-inspector-card-header">
+            <span
+              className="tei-inspector-tag"
+              style={{ borderColor: TEI_TAG_MAP.quote.accentColor }}
+            >
+              block &lt;quote&gt;
+            </span>
+            <button
+              type="button"
+              className="tei-inspector-remove"
+              onClick={() => setTeiBlockType(view, "p")}
+            >
+              Convert to &lt;p&gt;
+            </button>
+          </div>
+          <div className="tei-inspector-fields">
+            {TEI_TAG_MAP.quote.attrs.map((attrDef) => (
+              <AttrField
+                key={`${snapshot.activeBlock!.pos}-${attrDef.name}`}
+                def={attrDef}
+                value={snapshot.activeBlock!.attrs[attrDef.name] ?? ""}
+                onChange={(val) =>
+                  updateNodeAttr(
+                    view,
+                    snapshot.activeBlock!.pos,
+                    attrDef.name,
+                    val
+                  )
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Enclosing <lg> */}
       {snapshot.enclosingLg && lgDef && (
         <div className="tei-inspector-card">
           <div className="tei-inspector-card-header">
             <span className="tei-inspector-tag">&lt;lg&gt;</span>
+            <button
+              type="button"
+              className="tei-inspector-remove"
+              onClick={() => deleteLineGroupAt(view, snapshot.enclosingLg!.pos)}
+              title="Remove this line group"
+            >
+              Remove
+            </button>
           </div>
           <div className="tei-inspector-fields">
             {lgDef.attrs.map((attrDef) => (
@@ -214,6 +263,16 @@ export function TeiAttributeInspector({
         <div className="tei-inspector-card">
           <div className="tei-inspector-card-header">
             <span className="tei-inspector-tag">&lt;div&gt;</span>
+            {canDeleteNodeAt(view, snapshot.enclosingDiv.pos) && (
+              <button
+                type="button"
+                className="tei-inspector-remove"
+                onClick={() => deleteNodeAt(view, snapshot.enclosingDiv!.pos)}
+                title="Remove this section"
+              >
+                Remove
+              </button>
+            )}
           </div>
           <div className="tei-inspector-fields">
             {divDef.attrs.map((attrDef) => (
