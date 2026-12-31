@@ -620,7 +620,52 @@
   cursor: not-allowed;
 }
 
-/* Validation & Error Bars */
+/* Validation & Schema Status Row */
+.tei-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.tei-schema-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.tei-schema-picker-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--tei-text-muted);
+}
+
+.tei-schema-select {
+  border: 1px solid var(--tei-border);
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  background: var(--tei-surface);
+  color: var(--tei-text);
+  cursor: pointer;
+}
+
+.tei-schema-select:focus-visible {
+  outline: 2px solid var(--tei-focus-ring);
+  outline-offset: 2px;
+}
+
+.tei-schema-busy {
+  font-size: 0.78rem;
+  color: var(--tei-text-muted);
+}
+
 .tei-validation-bar {
   display: inline-flex;
   align-items: center;
@@ -666,6 +711,38 @@
   border-radius: 6px;
   padding: 8px 12px;
   font-size: 0.86rem;
+}
+
+.tei-issues-list {
+  margin: 0;
+  padding: 8px 12px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--tei-error-bg);
+  border: 1px solid var(--tei-error-border);
+  border-left-width: 4px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  color: var(--tei-invalid);
+}
+
+.tei-issue-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.tei-issue-loc {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tei-issue-msg {
+  color: var(--tei-text);
 }
 
 /* Workspace Layout */

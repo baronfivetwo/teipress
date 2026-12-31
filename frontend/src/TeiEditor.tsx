@@ -16,10 +16,12 @@ import {
 } from "./teiHeaderUtils";
 import { createValidationPlugin, validationPluginKey } from "./validationPlugin";
 import { useTeiValidation } from "./useTeiValidation";
+import { useTeiSchemas } from "./useTeiSchemas";
 import { getSelectionSnapshot, type SelectionSnapshot } from "./selectionUtils";
 import { TeiToolbar, type EditorTab, type WrapWidth } from "./TeiToolbar";
 import { TeiAttributeInspector } from "./TeiAttributeInspector";
 import { TeiHeaderEditor } from "./TeiHeaderEditor";
+import { TeiSchemaBar } from "./TeiSchemaBar";
 import { openTeiFile, saveTeiFile, type TeiFileHandle } from "./fileUtils";
 
 interface TeiEditorProps {
@@ -111,7 +113,24 @@ export function TeiEditor({
   const [activeTab, setActiveTab] = useState<EditorTab>("manuscript");
 
   const isDirty = xmlOutput !== lastSavedXml;
-  const { issues, isValid, isValidating } = useTeiValidation(xmlOutput);
+  const {
+    schemas,
+    selectedSchemaId,
+    selectedSchema,
+    isBusy: isSchemaBusy,
+    busyLabel: schemaBusyLabel,
+    schemaError,
+    schemaRevision,
+    selectSchema,
+    refreshOfficialSchema,
+    uploadCustomSchema,
+    removeSchema,
+  } = useTeiSchemas();
+  const { issues, isValid, isValidating } = useTeiValidation(
+    xmlOutput,
+    selectedSchemaId,
+    schemaRevision
+  );
 
   const handleHeaderXmlChange = useCallback(
     (nextHeaderXml: string) => {
@@ -337,7 +356,7 @@ export function TeiEditor({
   }, [issues]);
 
   const errorMessage =
-    parseError ?? (fileStatus?.isError ? fileStatus.message : null);
+    parseError ?? schemaError ?? (fileStatus?.isError ? fileStatus.message : null);
   const wrapClass = wrapWidth === "off" ? "" : `tei-wrap-${wrapWidth}`;
 
   return (
@@ -363,25 +382,51 @@ export function TeiEditor({
         onClose={handleClose}
       />
 
-      {/* Validation Status Bar */}
-      <div
-        role="status"
-        aria-live="polite"
-        className={`tei-validation-bar ${
-          isValidating ? "is-validating" : isValid ? "is-valid" : "is-invalid"
-        }`}
-      >
-        <span className="tei-status-icon" aria-hidden="true">
-          {isValidating ? "◌" : isValid ? "✓" : "⚠"}
-        </span>
-        <span>
-          {isValidating
-            ? "Validating against TEI schema..."
-            : isValid
-              ? "Valid TEI XML"
-              : `${issues.length} schema issue(s) found: ${issues.map((i) => i.message).join("; ")}`}
-        </span>
+      {/* Validation Status + Hybrid Schema Selector Row */}
+      <div className="tei-status-row">
+        <div
+          role="status"
+          aria-live="polite"
+          className={`tei-validation-bar ${
+            isValidating ? "is-validating" : isValid ? "is-valid" : "is-invalid"
+          }`}
+        >
+          <span className="tei-status-icon" aria-hidden="true">
+            {isValidating ? "◌" : isValid ? "✓" : "⚠"}
+          </span>
+          <span>
+            {isValidating
+              ? `Validating against ${selectedSchema.name}...`
+              : isValid
+                ? `Valid (${selectedSchema.name})`
+                : `${issues.length} issue(s) against ${selectedSchema.name}`}
+          </span>
+        </div>
+
+        <TeiSchemaBar
+          schemas={schemas}
+          selectedSchema={selectedSchema}
+          isBusy={isSchemaBusy}
+          busyLabel={schemaBusyLabel}
+          onSelectSchema={(id) => void selectSchema(id)}
+          onRefreshOfficial={(id) => void refreshOfficialSchema(id)}
+          onUploadCustom={(file) => void uploadCustomSchema(file)}
+          onRemoveSchema={(id) => void removeSchema(id)}
+        />
       </div>
+
+      {!isValidating && !isValid && (
+        <ul className="tei-issues-list" role="alert" aria-label="Schema validation issues">
+          {issues.map((issue, idx) => (
+            <li key={`${issue.line}-${issue.column}-${idx}`} className="tei-issue-item">
+              <span className="tei-issue-loc">
+                Line {issue.line}:{issue.column}
+              </span>
+              <span className="tei-issue-msg">{issue.message}</span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {errorMessage && (
         <div role="alert" className="tei-error-banner">

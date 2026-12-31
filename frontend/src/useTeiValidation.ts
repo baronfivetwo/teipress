@@ -16,6 +16,8 @@ interface ValidationResponse {
 
 export function useTeiValidation(
   xml: string,
+  schemaId = "tei_all",
+  refreshKey = 0,
   endpoint = "/api/validate",
   delayMs = 500
 ) {
@@ -36,12 +38,19 @@ export function useTeiValidation(
         const res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ xml }),
+          body: JSON.stringify({ xml, schemaId }),
           signal: controller.signal,
         });
 
         if (!res.ok) {
-          throw new Error(`Validation request failed (${res.status})`);
+          let detail = `Validation request failed (${res.status})`;
+          try {
+            const errBody = (await res.json()) as { message?: string };
+            if (errBody?.message) detail = errBody.message;
+          } catch {
+            // Keep HTTP status fallback
+          }
+          throw new Error(detail);
         }
 
         const data: ValidationResponse = await res.json();
@@ -52,7 +61,10 @@ export function useTeiValidation(
             {
               line: 1,
               column: 1,
-              message: "Unable to reach TEI validation service.",
+              message:
+                err instanceof Error && err.message
+                  ? err.message
+                  : "Unable to reach TEI validation service.",
               severity: "warning",
             },
           ]);
@@ -68,7 +80,7 @@ export function useTeiValidation(
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [xml, isEmpty, endpoint, delayMs]);
+  }, [xml, schemaId, refreshKey, isEmpty, endpoint, delayMs]);
 
   const activeIssues = isEmpty ? [] : issues;
 
