@@ -46,11 +46,12 @@ import { TeiOutlineSidebar } from "./TeiOutlineSidebar";
 import { extractDocumentOutline, type OutlineItem } from "./outlineUtils";
 import { TeiCommandPalette } from "./TeiCommandPalette";
 import { TeiXmlPane, type XmlPaneLayout } from "./TeiXmlPane";
-import { TeiFacsimilePane } from "./TeiFacsimilePane";
+import { computeXmlSelectionSync } from "./xmlHighlightUtils";
+import { TeiFacsimilePane, type FacsimilePage } from "./TeiFacsimilePane";
 import { TeiExportModal } from "./TeiExportModal";
 import { TeiStatsModal } from "./TeiStatsModal";
 import { computeDocumentStats } from "./statsUtils";
-import { buildApiUrl } from "./tauriBridge";
+import { buildApiUrl, confirmAction } from "./tauriBridge";
 import {
   clearRecoveryDraft,
   loadRecoveryDraft,
@@ -58,8 +59,8 @@ import {
   type RecoveryDraft,
 } from "./draftRecovery";
 import {
-  arrayBufferToBase64,
   openTeiFile,
+  pickImportDocument,
   saveTeiFile,
   type TeiFileHandle,
 } from "./fileUtils";
@@ -160,9 +161,13 @@ export function TeiEditor({
   const [showTagLabels, setShowTagLabels] = useState(true);
   const [showOutline, setShowOutline] = useState(true);
   const [showFacsimile, setShowFacsimile] = useState(false);
+  const [importedFacsimileDeck, setImportedFacsimileDeck] = useState<{
+    key: number;
+    title: string;
+    pages: FacsimilePage[];
+  } | null>(null);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
-  const importInputRef = useRef<HTMLInputElement | null>(null);
   const [outlineBeforeSide, setOutlineBeforeSide] = useState<boolean | null>(
     null
   );
@@ -171,6 +176,7 @@ export function TeiEditor({
   const [xmlCollapsed, setXmlCollapsed] = useState(false);
   const [xmlLayout, setXmlLayout] = useState<XmlPaneLayout>("bottom");
   const [sideRailWidth, setSideRailWidth] = useState(460);
+  const [dualRailWidth, setDualRailWidth] = useState<number | null>(null);
   const [isResizingSplit, setIsResizingSplit] = useState(false);
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const [isEditingXml, setIsEditingXml] = useState(false);
@@ -307,23 +313,24 @@ export function TeiEditor({
   );
 
   const handleOpen = useCallback(async () => {
-    if (
-      isDirty &&
-      !window.confirm(
-        "You have unsaved changes. Discard them and open another TEI XML file?"
-      )
-    ) {
-      return;
-    }
-
     try {
       const result = await openTeiFile();
       if (result.cancelled) return;
 
-      // Validate that both <text> and <teiHeader> parse cleanly before replacing current editor state
+      // Validate that both <text> and <teiHeader> parse cleanly before prompting or replacing editor state
       const parsed = parseTeiXml(result.xml);
       const parsedHeader = extractTeiHeader(result.xml);
       const nextSerialized = serializeTeiXmlWithLineMap(parsed, parsedHeader);
+
+      if (
+        isDirty &&
+        !(await confirmAction(
+          `You have unsaved changes. Discard them and open ${result.fileName}?`,
+          "Unsaved Changes"
+        ))
+      ) {
+        return;
+      }
 
       fileHandleRef.current = result.handle;
       headerXmlRef.current = parsedHeader;
@@ -350,12 +357,13 @@ export function TeiEditor({
     }
   }, [isDirty]);
 
-  const handleClose = useCallback(() => {
+  const handleClose = useCallback(async () => {
     if (
       isDirty &&
-      !window.confirm(
-        "You have unsaved changes. Discard them and close the current document?"
-      )
+      !(await confirmAction(
+        "You have unsaved changes. Discard them and close the current document?",
+        "Unsaved Changes"
+      ))
     ) {
       return;
     }
@@ -498,98 +506,115 @@ export function TeiEditor({
     [handleJumpToIssue]
   );
 
-  const handleImportFile = useCallback(
-    async (file: File | null) => {
-      if (!file) return;
+  const handleImport = useCallback(async () => {
+    try {
+      const picked = await pickImportDocument();
+      if (picked.cancelled) return;
+
+      const apiUrl = await buildApiUrl("/api/convert/import");
+      const res = await fetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fileName: picked.fileName,
+          content: picked.content,
+          base64Content: picked.base64Content,
+        }),
+      });
+      if (!res.ok) {
+        let detail = `Import failed (${res.status})`;
+        try {
+          const errBody = (await res.json()) as { message?: string };
+          if (errBody?.message) detail = errBody.message;
+        } catch {
+          // Keep HTTP status fallback
+        }
+        throw new Error(detail);
+      }
+
+      const imported = (await res.json()) as {
+        xml: string;
+        suggestedFileName: string;
+        sourceFormat: string;
+        facsimileImages?: {
+          fileName: string;
+          label: string;
+          facsRef: string;
+          mimeType: string;
+          base64Data: string;
+        }[];
+      };
+
+      const parsedDoc = parseTeiXml(imported.xml);
+      const parsedHeader = extractTeiHeader(imported.xml);
+      const nextSerialized = serializeTeiXmlWithLineMap(
+        parsedDoc,
+        parsedHeader
+      );
+
       if (
         isDirty &&
-        !window.confirm(
-          "You have unsaved changes. Discard them and import another document?"
-        )
+        !(await confirmAction(
+          `You have unsaved changes. Discard them and load ${picked.fileName}?`,
+          "Unsaved Changes"
+        ))
       ) {
         return;
       }
 
-      try {
-        const lower = file.name.toLowerCase();
-        let payload: {
-          fileName: string;
-          content?: string;
-          base64Content?: string;
-        };
+      fileHandleRef.current = null;
+      headerXmlRef.current = parsedHeader;
+      setHeaderXml(parsedHeader);
+      setFileName(imported.suggestedFileName || "imported.tei.xml");
+      setActiveTab("manuscript");
+      setIsEditingXml(false);
+      clearRecoveryDraft();
+      setRecoveryDraft(null);
+      setDraftSavedAt(null);
+      setLoadedSource((prev) => ({
+        xml: imported.xml,
+        version: (prev?.version ?? 0) + 1,
+      }));
+      setDocSnapshot(parsedDoc);
+      setSerializedState(nextSerialized);
 
-        if (lower.endsWith(".docx")) {
-          const buf = await file.arrayBuffer();
-          payload = {
-            fileName: file.name,
-            base64Content: arrayBufferToBase64(buf),
-          };
-        } else {
-          payload = {
-            fileName: file.name,
-            content: await file.text(),
-          };
-        }
-
-        const apiUrl = await buildApiUrl("/api/convert/import");
-        const res = await fetch(apiUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        if (!res.ok) {
-          let detail = `Import failed (${res.status})`;
-          try {
-            const errBody = (await res.json()) as { message?: string };
-            if (errBody?.message) detail = errBody.message;
-          } catch {
-            // Keep HTTP status fallback
-          }
-          throw new Error(detail);
-        }
-
-        const imported = (await res.json()) as {
-          xml: string;
-          suggestedFileName: string;
-          sourceFormat: string;
-        };
-
-        const parsedDoc = parseTeiXml(imported.xml);
-        const parsedHeader = extractTeiHeader(imported.xml);
-        const nextSerialized = serializeTeiXmlWithLineMap(
-          parsedDoc,
-          parsedHeader
+      if (imported.facsimileImages && imported.facsimileImages.length > 0) {
+        const pages: FacsimilePage[] = imported.facsimileImages.map(
+          (img, idx) => ({
+            id: `imported-${idx}-${img.fileName}`,
+            label: img.label || img.fileName,
+            imageUrl: `data:${img.mimeType};base64,${img.base64Data}`,
+            facsRef: img.facsRef,
+          })
         );
-
-        fileHandleRef.current = null;
-        headerXmlRef.current = parsedHeader;
-        setHeaderXml(parsedHeader);
-        setFileName(imported.suggestedFileName || "imported.tei.xml");
-        setActiveTab("manuscript");
-        setIsEditingXml(false);
-        clearRecoveryDraft();
-        setRecoveryDraft(null);
-        setDraftSavedAt(null);
-        setLoadedSource((prev) => ({
-          xml: imported.xml,
-          version: (prev?.version ?? 0) + 1,
+        setImportedFacsimileDeck((prev) => ({
+          key: (prev?.key ?? 0) + 1,
+          title: picked.fileName,
+          pages,
         }));
-        setDocSnapshot(parsedDoc);
-        setSerializedState(nextSerialized);
-        setFileStatus({ message: `Imported ${file.name}` });
-        onXmlChangeRef.current?.(nextSerialized.xml);
-      } catch (err) {
+        if (window.innerWidth < 1560 && showOutline) {
+          setOutlineBeforeSide(true);
+          setShowOutline(false);
+        }
+        setShowFacsimile(true);
         setFileStatus({
-          message:
-            err instanceof Error
-              ? err.message
-              : "Failed to import document into TEI.",
-          isError: true,
+          message: `Imported ${picked.fileName} (${pages.length} facsimile scan${pages.length === 1 ? "" : "s"} linked)`,
         });
+      } else {
+        setFileStatus({ message: `Imported ${picked.fileName}` });
       }
-    },
-    [isDirty]
-  );
+
+      onXmlChangeRef.current?.(nextSerialized.xml);
+    } catch (err) {
+      setFileStatus({
+        message:
+          err instanceof Error
+            ? err.message
+            : "Failed to import document into TEI.",
+        isError: true,
+      });
+    }
+  }, [isDirty, showOutline]);
 
   const handleToggleFacsimile = useCallback(() => {
     setShowFacsimile((prev) => {
@@ -630,14 +655,30 @@ export function TeiEditor({
       const container = splitContainerRef.current;
       if (!container) return;
 
+      const isDual =
+        activeTab === "manuscript" &&
+        showFacsimile &&
+        !xmlCollapsed &&
+        xmlLayout === "side";
+
       setIsResizingSplit(true);
       const rect = container.getBoundingClientRect();
 
       const onMove = (moveEvent: PointerEvent) => {
         const nextRight = rect.right - moveEvent.clientX;
-        const minRight = 320;
-        const maxRight = Math.max(minRight, Math.floor(rect.width * 0.62));
-        setSideRailWidth(Math.min(maxRight, Math.max(minRight, Math.round(nextRight))));
+        if (isDual) {
+          const minRight = 480;
+          const maxRight = Math.max(minRight, Math.floor(rect.width * 0.72));
+          setDualRailWidth(
+            Math.min(maxRight, Math.max(minRight, Math.round(nextRight)))
+          );
+        } else {
+          const minRight = 320;
+          const maxRight = Math.max(minRight, Math.floor(rect.width * 0.62));
+          setSideRailWidth(
+            Math.min(maxRight, Math.max(minRight, Math.round(nextRight)))
+          );
+        }
       };
 
       const onUp = () => {
@@ -649,7 +690,7 @@ export function TeiEditor({
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onUp);
     },
-    []
+    [activeTab, showFacsimile, xmlCollapsed, xmlLayout]
   );
 
   // Auto-save recovery draft to localStorage when document has unsaved edits
@@ -825,6 +866,14 @@ export function TeiEditor({
     return set;
   }, [issues]);
 
+  const xmlSelectionSync = useMemo(
+    () =>
+      snapshot
+        ? computeXmlSelectionSync(serializedState, snapshot.from, snapshot.to)
+        : undefined,
+    [serializedState, snapshot]
+  );
+
   const errorMessage =
     parseError ?? schemaError ?? (fileStatus?.isError ? fileStatus.message : null);
   const wrapClass = "tei-wrap-120";
@@ -832,6 +881,7 @@ export function TeiEditor({
     activeTab === "manuscript" && !xmlCollapsed && xmlLayout === "side";
   const isSideFacsimile = activeTab === "manuscript" && showFacsimile;
   const hasRightRail = isSideBySideXml || isSideFacsimile;
+  const hasDualRightRail = isSideBySideXml && isSideFacsimile;
   const selectedPbPos =
     snapshot?.selectedMilestone?.name === "pb"
       ? snapshot.selectedMilestone.pos
@@ -843,18 +893,6 @@ export function TeiEditor({
 
   return (
     <div className="tei-editor-shell">
-      <input
-        ref={importInputRef}
-        type="file"
-        accept=".txt,.md,.markdown,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        hidden
-        onChange={(e) => {
-          const picked = e.target.files?.[0] ?? null;
-          e.target.value = "";
-          void handleImportFile(picked);
-        }}
-      />
-
       {/* Auto-Save Draft Recovery Banner */}
       {recoveryDraft && (
         <div className="tei-recovery-banner" role="status">
@@ -909,11 +947,11 @@ export function TeiEditor({
           fileStatus && !fileStatus.isError ? fileStatus.message : null
         }
         onOpen={() => void handleOpen()}
-        onImport={() => importInputRef.current?.click()}
+        onImport={() => void handleImport()}
         onSave={() => void handleSave(false)}
         onSaveAs={() => void handleSave(true)}
         onExport={() => setIsExportOpen(true)}
-        onClose={handleClose}
+        onClose={() => void handleClose()}
       />
 
       {/* Validation Status + Live Stats Pill + Hybrid Schema Selector Row */}
@@ -994,10 +1032,17 @@ export function TeiEditor({
 
       <div
         ref={splitContainerRef}
-        className={`tei-main-split ${hasRightRail ? "is-side-xml" : ""} ${isResizingSplit ? "is-resizing" : ""}`}
+        className={`tei-main-split ${hasRightRail ? "is-side-xml" : ""} ${
+          hasDualRightRail ? "is-dual-rail" : ""
+        } ${isResizingSplit ? "is-resizing" : ""}`}
         style={
           hasRightRail
-            ? ({ "--tei-side-rail-width": `${sideRailWidth}px` } as React.CSSProperties)
+            ? ({
+                "--tei-side-rail-width": `${sideRailWidth}px`,
+                ...(dualRailWidth !== null
+                  ? { "--tei-dual-rail-width": `${dualRailWidth}px` }
+                  : {}),
+              } as React.CSSProperties)
             : undefined
         }
       >
@@ -1060,17 +1105,28 @@ export function TeiEditor({
               onKeyDown={(e) => {
                 if (e.key === "ArrowLeft") {
                   e.preventDefault();
-                  setSideRailWidth((w) => Math.min(w + 30, 900));
+                  if (hasDualRightRail) {
+                    setDualRailWidth((w) => Math.min((w ?? 760) + 30, 1200));
+                  } else {
+                    setSideRailWidth((w) => Math.min(w + 30, 900));
+                  }
                 } else if (e.key === "ArrowRight") {
                   e.preventDefault();
-                  setSideRailWidth((w) => Math.max(w - 30, 320));
+                  if (hasDualRightRail) {
+                    setDualRailWidth((w) => Math.max((w ?? 760) - 30, 480));
+                  } else {
+                    setSideRailWidth((w) => Math.max(w - 30, 320));
+                  }
                 }
               }}
               title="Drag to resize Manuscript and side panel"
             />
-            <div className="tei-side-rail">
+            <div className={`tei-side-rail ${hasDualRightRail ? "is-dual-rail" : ""}`}>
               {isSideFacsimile && (
                 <TeiFacsimilePane
+                  key={importedFacsimileDeck?.key ?? 0}
+                  initialPages={importedFacsimileDeck?.pages}
+                  initialSourceTitle={importedFacsimileDeck?.title}
                   canInsertPb={Boolean(snapshot?.canInsertInlineNode)}
                   selectedPbPos={selectedPbPos}
                   activePbFacs={activePbFacs}
@@ -1092,6 +1148,7 @@ export function TeiEditor({
                   xml={xmlOutput}
                   wrapClass={wrapClass}
                   errorLines={errorLines}
+                  selectionSync={xmlSelectionSync}
                   collapsed={xmlCollapsed}
                   layout={xmlLayout}
                   isEditing={isEditingXml}
@@ -1106,16 +1163,29 @@ export function TeiEditor({
                   onLineClick={handleXmlLineClick}
                 />
               )}
-              <TeiAttributeInspector
-                view={editorView}
-                snapshot={snapshot}
-                authorities={authorities}
-                onQuickAddAuthority={(entry) => handleUpsertAuthority(entry)}
-              />
+              {!isSideFacsimile && (
+                <TeiAttributeInspector
+                  view={editorView}
+                  snapshot={snapshot}
+                  authorities={authorities}
+                  onQuickAddAuthority={(entry) => handleUpsertAuthority(entry)}
+                />
+              )}
             </div>
           </>
         ) : null}
       </div>
+
+      {/* Horizontal Docked Tag Inspector between Workspace and XML Preview when Facsimile Viewer is visible */}
+      {isSideFacsimile && (
+        <TeiAttributeInspector
+          view={editorView}
+          snapshot={snapshot}
+          authorities={authorities}
+          onQuickAddAuthority={(entry) => handleUpsertAuthority(entry)}
+          layout="docked"
+        />
+      )}
 
       {/* Docked Bottom XML Pane when not rendered inside the right rail */}
       {!isSideBySideXml && (
@@ -1123,6 +1193,7 @@ export function TeiEditor({
           xml={xmlOutput}
           wrapClass={wrapClass}
           errorLines={errorLines}
+          selectionSync={xmlSelectionSync}
           collapsed={xmlCollapsed}
           layout={xmlLayout}
           isEditing={isEditingXml}
@@ -1148,7 +1219,7 @@ export function TeiEditor({
           onToggleOutline={() => setShowOutline((prev) => !prev)}
           onToggleFacsimile={handleToggleFacsimile}
           onOpenStats={() => setIsStatsOpen(true)}
-          onImportDocument={() => importInputRef.current?.click()}
+          onImportDocument={() => void handleImport()}
           onOpenExport={() => setIsExportOpen(true)}
           onToggleXmlPane={() => setXmlCollapsed((prev) => !prev)}
           onEditRawXml={() => {

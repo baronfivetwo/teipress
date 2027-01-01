@@ -73,6 +73,19 @@ public class TeiConversionService {
         String baseTitle = stripExtension(fileName);
         String suggestedFileName = baseTitle + ".tei.xml";
 
+        if (lower.endsWith(".zip")) {
+            if (request.base64Content() == null || request.base64Content().isBlank()) {
+                throw new IllegalArgumentException("ZIP import requires base64Content.");
+            }
+            byte[] bytes;
+            try {
+                bytes = Base64.getDecoder().decode(request.base64Content().trim());
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("Invalid base64 payload for ZIP import.");
+            }
+            return AltoPageImportParser.importZipArchive(bytes, fileName);
+        }
+
         if (lower.endsWith(".docx")) {
             if (request.base64Content() == null || request.base64Content().isBlank()) {
                 throw new IllegalArgumentException("DOCX import requires base64Content.");
@@ -92,7 +105,11 @@ public class TeiConversionService {
 
         String text = request.content();
         if (text == null) {
-            throw new IllegalArgumentException("Text or Markdown import requires content.");
+            throw new IllegalArgumentException("Text, Markdown, or XML import requires content.");
+        }
+
+        if (lower.endsWith(".xml")) {
+            return AltoPageImportParser.importSingleXml(text, fileName);
         }
 
         if (lower.endsWith(".md") || lower.endsWith(".markdown")) {

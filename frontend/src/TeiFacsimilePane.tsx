@@ -15,6 +15,8 @@ interface IiifManifestResponse {
 }
 
 interface TeiFacsimilePaneProps {
+  initialPages?: FacsimilePage[];
+  initialSourceTitle?: string | null;
   canInsertPb: boolean;
   selectedPbPos: number | null;
   activePbFacs: string | null;
@@ -41,6 +43,8 @@ function slugifyFileName(name: string): string {
 }
 
 export function TeiFacsimilePane({
+  initialPages,
+  initialSourceTitle,
   canInsertPb,
   selectedPbPos,
   activePbFacs,
@@ -48,12 +52,14 @@ export function TeiFacsimilePane({
   onLinkSelectedPb,
   onClose,
 }: TeiFacsimilePaneProps) {
-  const [pages, setPages] = useState<FacsimilePage[]>([]);
+  const [pages, setPages] = useState<FacsimilePage[]>(() => initialPages ?? []);
   const [manualPageIndex, setManualPageIndex] = useState(0);
   const [syncedFacsOverride, setSyncedFacsOverride] = useState<string | null>(
     null
   );
-  const [sourceTitle, setSourceTitle] = useState<string | null>(null);
+  const [sourceTitle, setSourceTitle] = useState<string | null>(
+    () => initialSourceTitle ?? null
+  );
   const [urlInput, setUrlInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

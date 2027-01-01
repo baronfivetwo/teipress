@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { confirmAction } from "./tauriBridge";
 import {
   AUTHORITY_KIND_MAP,
   generateUniqueXmlId,
@@ -156,14 +157,15 @@ export function TeiAuthorityManager({
     setEditError(null);
   };
 
-  const handleDelete = (entry: AuthorityEntry) => {
+  const handleDelete = async (entry: AuthorityEntry) => {
     const refKey = `${cfg.markName}:#${entry.id}`;
     const count = refCounts[refKey] ?? 0;
     if (
       count > 0 &&
-      !window.confirm(
-        `"${entry.name}" (#${entry.id}) is referenced ${count} time(s) in the manuscript. Delete it from <${cfg.listTag}> anyway?`
-      )
+      !(await confirmAction(
+        `"${entry.name}" (#${entry.id}) is referenced ${count} time(s) in the manuscript. Delete it from <${cfg.listTag}> anyway?`,
+        "Delete Entity"
+      ))
     ) {
       return;
     }

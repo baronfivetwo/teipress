@@ -209,4 +209,132 @@ class TeiConversionServiceTests {
         assertThat(v2.pages()).hasSize(1);
         assertThat(v2.pages().get(0).imageUrl()).isEqualTo("https://example.org/img/p1.jpg");
     }
+
+    @Test
+    void importsAltoPageXmlAndMultiPageZipWithImagesIntoValidTei(@TempDir Path tempDir) throws Exception {
+        TeiValidationService validator = new TeiValidationService(tempDir.toString());
+        validator.init();
+
+        // 1. Single ALTO v4 XML with SegmOnto tags & lossless paratext
+        String altoXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <alto xmlns="http://www.loc.gov/standards/alto/ns-v4#">
+              <Description>
+                <sourceImageInformation>
+                  <fileName>folio_1r.jpg</fileName>
+                </sourceImageInformation>
+              </Description>
+              <Tags>
+                <OtherTag ID="BT1" LABEL="RunningTitleZone"/>
+                <OtherTag ID="BT2" LABEL="TitlePageZone"/>
+                <OtherTag ID="BT3" LABEL="MainZone"/>
+                <OtherTag ID="BT4" LABEL="MarginTextZone"/>
+              </Tags>
+              <Layout>
+                <Page ID="P1" PHYSICAL_IMG_NR="1" WIDTH="1000" HEIGHT="1400">
+                  <PrintSpace>
+                    <TextBlock ID="B1" TAGREFS="BT1">
+                      <TextLine><String CONTENT="LIBER"/><SP/><String CONTENT="PRIMUS"/></TextLine>
+                    </TextBlock>
+                    <TextBlock ID="B2" TAGREFS="BT2">
+                      <TextLine><String CONTENT="Chapter"/><SP/><String CONTENT="One"/></TextLine>
+                    </TextBlock>
+                    <TextBlock ID="B3" TAGREFS="BT3">
+                      <TextLine><String CONTENT="First"/><SP/><String CONTENT="line"/><SP/><String CONTENT="manu"/><HYP CONTENT="-"/></TextLine>
+                      <TextLine><String CONTENT="script"/><SP/><String CONTENT="text."/></TextLine>
+                    </TextBlock>
+                    <TextBlock ID="B4" TAGREFS="BT4">
+                      <TextLine><String CONTENT="Marginal"/><SP/><String CONTENT="gloss."/></TextLine>
+                    </TextBlock>
+                  </PrintSpace>
+                </Page>
+              </Layout>
+            </alto>
+            """;
+
+        ImportResponse altoRes = conversionService.importToTei(new ImportRequest("folio_1r.xml", altoXml, null));
+        assertThat(altoRes.sourceFormat()).isEqualTo("alto");
+        assertThat(altoRes.xml()).contains("<pb n=\"1\" facs=\"#folio-1r\"/>");
+        assertThat(altoRes.xml()).contains("<note place=\"margin\" type=\"paratext\">LIBER PRIMUS</note>");
+        assertThat(altoRes.xml()).contains("<head>Chapter One</head>");
+        assertThat(altoRes.xml()).contains("First line manu-<lb/>script text.");
+        assertThat(altoRes.xml()).contains("<note place=\"margin\">Marginal gloss.</note>");
+        assertThat(validator.validate(altoRes.xml(), "tei_all").valid()).isTrue();
+
+        // 2. Single PAGE XML (PcGts) with custom ReadingOrder + SegmOnto custom attributes
+        String pageXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15">
+              <Page imageFilename="folio_2r.png" imageWidth="1200" imageHeight="1800">
+                <ReadingOrder>
+                  <OrderedGroup id="ro1">
+                    <RegionRefIndexed index="0" regionRef="r_head"/>
+                    <RegionRefIndexed index="1" regionRef="r_body"/>
+                    <RegionRefIndexed index="2" regionRef="r_num"/>
+                  </OrderedGroup>
+                </ReadingOrder>
+                <TextRegion id="r_num" custom="structure {type:NumberingZone;}">
+                  <TextLine id="l_num"><TextEquiv><Unicode>2r</Unicode></TextEquiv></TextLine>
+                </TextRegion>
+                <TextRegion id="r_body" custom="structure {type:MainZone:column;}">
+                  <TextLine id="l_1"><TextEquiv><Unicode>Transcribed line one</Unicode></TextEquiv></TextLine>
+                  <TextLine id="l_2"><TextEquiv><Unicode>Transcribed line two</Unicode></TextEquiv></TextLine>
+                </TextRegion>
+                <TextRegion id="r_head" type="heading">
+                  <TextLine id="l_h"><TextEquiv><Unicode>Second Folio</Unicode></TextEquiv></TextLine>
+                </TextRegion>
+              </Page>
+            </PcGts>
+            """;
+
+        ImportResponse pageRes = conversionService.importToTei(new ImportRequest("folio_2r.xml", pageXml, null));
+        assertThat(pageRes.sourceFormat()).isEqualTo("page");
+        assertThat(pageRes.xml()).contains("<head><pb n=\"1\" facs=\"#folio-2r\"/>Second Folio</head>");
+        assertThat(pageRes.xml()).contains("<p>Transcribed line one<lb/>Transcribed line two</p>");
+        assertThat(pageRes.xml()).contains("<note place=\"margin\" type=\"paratext\">2r</note>");
+        assertThat(validator.validate(pageRes.xml(), "tei_all").valid()).isTrue();
+
+        // 3. Multi-page eScriptorium/Transkribus ZIP with METS.xml, 2 pages, and bundled PNG scan
+        String metsXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <mets xmlns="http://www.loc.gov/METS/" xmlns:xlink="http://www.w3.org/1999/xlink" LABEL="Medieval Codex">
+              <fileSec>
+                <fileGrp USE="EXPORT">
+                  <file ID="f1"><FLocat xlink:href="page/folio_1r.xml"/></file>
+                  <file ID="f2"><FLocat xlink:href="page/folio_2r.xml"/></file>
+                </fileGrp>
+              </fileSec>
+            </mets>
+            """;
+        byte[] tinyPng = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+
+        ByteArrayOutputStream zipBytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(zipBytes)) {
+            zos.putNextEntry(new ZipEntry("METS.xml"));
+            zos.write(metsXml.getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+
+            zos.putNextEntry(new ZipEntry("page/folio_2r.xml"));
+            zos.write(pageXml.getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+
+            zos.putNextEntry(new ZipEntry("page/folio_1r.xml"));
+            zos.write(altoXml.getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+
+            zos.putNextEntry(new ZipEntry("folio_2r.png"));
+            zos.write(tinyPng);
+            zos.closeEntry();
+        }
+
+        String zipB64 = Base64.getEncoder().encodeToString(zipBytes.toByteArray());
+        ImportResponse zipRes = conversionService.importToTei(new ImportRequest("codex_export.zip", null, zipB64));
+        assertThat(zipRes.sourceFormat()).isEqualTo("alto-page-zip");
+        assertThat(zipRes.xml()).contains("<title>Medieval Codex</title>");
+        assertThat(zipRes.xml().indexOf("LIBER PRIMUS")).isLessThan(zipRes.xml().indexOf("Second Folio"));
+        assertThat(zipRes.facsimileImages()).hasSize(1);
+        assertThat(zipRes.facsimileImages().get(0).facsRef()).isEqualTo("#folio-2r");
+        assertThat(zipRes.facsimileImages().get(0).mimeType()).isEqualTo("image/png");
+        assertThat(validator.validate(zipRes.xml(), "tei_all").valid()).isTrue();
+    }
 }

@@ -26,7 +26,7 @@ It lets editors compose and annotate manuscripts in a clean, word-processor-styl
   - **Auto-Save Draft Recovery** snapshots with one-click restore after unexpected reloads
 - **Digital Humanities Power Features**:
   - **Side-by-Side Facsimile Viewer (`<pb facs="…"/>`)**: View local manuscript page scans, direct image URLs, or **IIIF Presentation v2/v3 manifests** with zoom/rotate controls and `<pb/>` page-break linking
-  - **Import & Export Pipelines**: Import Plain Text (`.txt`), Markdown (`.md`), and Word (`.docx`) into valid TEI P5; export/preview typeset **Reading View HTML (with Print/PDF CSS)**, **Markdown (`.md`)**, and **LaTeX (`.tex`)**
+  - **Import & Export Pipelines**: Import Plain Text (`.txt`), Markdown (`.md`), Word (`.docx`), **ALTO XML**, **PAGE XML**, and multi-page **eScriptorium / Transkribus `.zip` exports** (auto-linking bundled folio scans to the Facsimile Viewer) into valid TEI P5; export/preview typeset **Reading View HTML (with Print/PDF CSS)**, **Markdown (`.md`)**, and **LaTeX (`.tex`)**
   - **Live Document & Tag Statistics**: Real-time word/character/reading-time counts, structural counts, entity coverage, and per-tag annotation breakdown
 - **Accessible Academic UI & Offline Desktop Polish**:
   - Color-blind-friendly Okabe–Ito semantic palette, distinct non-color border/strikethrough/dashed patterns, and toggleable inline **Tag labels**

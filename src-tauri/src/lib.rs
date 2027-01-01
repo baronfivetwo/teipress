@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Manager, RunEvent, State};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 const BACKEND_STARTUP_TIMEOUT: Duration = Duration::from_secs(25);
 const HEALTH_POLL_INTERVAL: Duration = Duration::from_millis(150);
@@ -42,6 +42,8 @@ struct BackendState(Arc<BackendRuntime>);
 
 struct ApprovedPaths(Mutex<HashSet<PathBuf>>);
 
+struct LastBrowseDir(Mutex<Option<PathBuf>>);
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct OpenedFile {
@@ -55,6 +57,77 @@ struct OpenedFile {
 struct SavedFile {
     path: String,
     file_name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportedRawDocument {
+    file_name: String,
+    content: Option<String>,
+    base64_content: Option<String>,
+}
+
+fn load_persisted_last_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_data_dir().ok()?;
+    let saved = std::fs::read_to_string(dir.join("last-browse-dir.txt")).ok()?;
+    let path = PathBuf::from(saved.trim());
+    if path.is_dir() { Some(path) } else { None }
+}
+
+fn remember_parent_dir(
+    app: &tauri::AppHandle,
+    last_dir: &LastBrowseDir,
+    file_path: &Path,
+) {
+    let Some(parent) = file_path.parent() else {
+        return;
+    };
+    if !parent.is_dir() {
+        return;
+    }
+    if let Ok(mut guard) = last_dir.0.lock() {
+        *guard = Some(parent.to_path_buf());
+    }
+    if let Ok(data_dir) = app.path().app_data_dir() {
+        let _ = std::fs::create_dir_all(&data_dir);
+        let _ = std::fs::write(
+            data_dir.join("last-browse-dir.txt"),
+            parent.to_string_lossy().as_bytes(),
+        );
+    }
+}
+
+fn current_last_dir(last_dir: &LastBrowseDir) -> Option<PathBuf> {
+    last_dir
+        .0
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .filter(|p| p.is_dir())
+}
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
 }
 
 fn find_free_loopback_port() -> Result<u16, String> {
@@ -279,19 +352,46 @@ fn display_file_name(path: &Path) -> String {
 }
 
 #[tauri::command]
+async fn confirm_dialog(
+    window: tauri::WebviewWindow,
+    title: String,
+    message: String,
+) -> bool {
+    let (tx, mut rx) = tauri::async_runtime::channel(1);
+    window
+        .dialog()
+        .message(&message)
+        .title(&title)
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancel)
+        .show(move |confirmed| {
+            let _ = tx.try_send(confirmed);
+        });
+    rx.recv().await.unwrap_or(false)
+}
+
+#[tauri::command]
 async fn open_tei_file_dialog(
+    app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     approved: State<'_, ApprovedPaths>,
+    last_dir: State<'_, LastBrowseDir>,
 ) -> Result<Option<OpenedFile>, String> {
-    let picked = window
+    let mut dialog = window
         .dialog()
         .file()
         .set_parent(&window)
         .set_title("Open TEI XML File")
-        .add_filter("TEI XML", &["xml"])
-        .blocking_pick_file();
+        .add_filter("TEI XML", &["xml"]);
+    if let Some(dir) = current_last_dir(&last_dir) {
+        dialog = dialog.set_directory(dir);
+    }
 
-    let Some(file_path) = picked else {
+    let (tx, mut rx) = tauri::async_runtime::channel(1);
+    dialog.pick_file(move |picked| {
+        let _ = tx.try_send(picked);
+    });
+    let Some(file_path) = rx.recv().await.flatten() else {
         return Ok(None);
     };
 
@@ -301,6 +401,7 @@ async fn open_tei_file_dialog(
     let content = std::fs::read_to_string(&path)
         .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
 
+    remember_parent_dir(&app, &last_dir, &path);
     if let Ok(mut set) = approved.0.lock() {
         set.insert(path.clone());
     }
@@ -313,22 +414,83 @@ async fn open_tei_file_dialog(
 }
 
 #[tauri::command]
+async fn import_document_dialog(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    last_dir: State<'_, LastBrowseDir>,
+) -> Result<Option<ImportedRawDocument>, String> {
+    let mut dialog = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Import Document into TEI")
+        .add_filter(
+            "Supported Documents",
+            &["txt", "md", "markdown", "docx", "xml", "zip"],
+        );
+    if let Some(dir) = current_last_dir(&last_dir) {
+        dialog = dialog.set_directory(dir);
+    }
+
+    let (tx, mut rx) = tauri::async_runtime::channel(1);
+    dialog.pick_file(move |picked| {
+        let _ = tx.try_send(picked);
+    });
+    let Some(file_path) = rx.recv().await.flatten() else {
+        return Ok(None);
+    };
+
+    let path = file_path
+        .into_path()
+        .map_err(|e| format!("Unsupported import file path: {e}"))?;
+    remember_parent_dir(&app, &last_dir, &path);
+
+    let file_name = display_file_name(&path);
+    let lower = file_name.to_lowercase();
+    if lower.ends_with(".docx") || lower.ends_with(".zip") {
+        let bytes = std::fs::read(&path)
+            .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+        Ok(Some(ImportedRawDocument {
+            file_name,
+            content: None,
+            base64_content: Some(encode_base64(&bytes)),
+        }))
+    } else {
+        let content = std::fs::read_to_string(&path)
+            .map_err(|e| format!("Failed to read {}: {e}", path.display()))?;
+        Ok(Some(ImportedRawDocument {
+            file_name,
+            content: Some(content),
+            base64_content: None,
+        }))
+    }
+}
+
+#[tauri::command]
 async fn save_tei_file_dialog(
+    app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     approved: State<'_, ApprovedPaths>,
+    last_dir: State<'_, LastBrowseDir>,
     suggested_name: String,
     content: String,
 ) -> Result<Option<SavedFile>, String> {
-    let picked = window
+    let mut dialog = window
         .dialog()
         .file()
         .set_parent(&window)
         .set_title("Save TEI XML File")
         .set_file_name(&suggested_name)
-        .add_filter("TEI XML", &["xml"])
-        .blocking_save_file();
+        .add_filter("TEI XML", &["xml"]);
+    if let Some(dir) = current_last_dir(&last_dir) {
+        dialog = dialog.set_directory(dir);
+    }
 
-    let Some(file_path) = picked else {
+    let (tx, mut rx) = tauri::async_runtime::channel(1);
+    dialog.save_file(move |picked| {
+        let _ = tx.try_send(picked);
+    });
+    let Some(file_path) = rx.recv().await.flatten() else {
         return Ok(None);
     };
 
@@ -338,6 +500,7 @@ async fn save_tei_file_dialog(
     std::fs::write(&path, content)
         .map_err(|e| format!("Failed to save {}: {e}", path.display()))?;
 
+    remember_parent_dir(&app, &last_dir, &path);
     if let Ok(mut set) = approved.0.lock() {
         set.insert(path.clone());
     }
@@ -370,23 +533,31 @@ async fn write_tei_file(
 
 #[tauri::command]
 async fn save_export_file_dialog(
+    app: tauri::AppHandle,
     window: tauri::WebviewWindow,
+    last_dir: State<'_, LastBrowseDir>,
     suggested_name: String,
     filter_name: String,
     extension: String,
     content: String,
 ) -> Result<Option<SavedFile>, String> {
     let ext = extension.trim_start_matches('.').to_string();
-    let picked = window
+    let mut dialog = window
         .dialog()
         .file()
         .set_parent(&window)
         .set_title("Export Document")
         .set_file_name(&suggested_name)
-        .add_filter(&filter_name, &[ext.as_str()])
-        .blocking_save_file();
+        .add_filter(&filter_name, &[ext.as_str()]);
+    if let Some(dir) = current_last_dir(&last_dir) {
+        dialog = dialog.set_directory(dir);
+    }
 
-    let Some(file_path) = picked else {
+    let (tx, mut rx) = tauri::async_runtime::channel(1);
+    dialog.save_file(move |picked| {
+        let _ = tx.try_send(picked);
+    });
+    let Some(file_path) = rx.recv().await.flatten() else {
         return Ok(None);
     };
 
@@ -395,6 +566,7 @@ async fn save_export_file_dialog(
         .map_err(|e| format!("Unsupported export path: {e}"))?;
     std::fs::write(&path, content)
         .map_err(|e| format!("Failed to save {}: {e}", path.display()))?;
+    remember_parent_dir(&app, &last_dir, &path);
 
     Ok(Some(SavedFile {
         file_name: display_file_name(&path),
@@ -414,13 +586,17 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(ApprovedPaths(Mutex::new(HashSet::new())))
         .setup(|app| {
+            let initial_last_dir = load_persisted_last_dir(app.handle());
+            app.manage(LastBrowseDir(Mutex::new(initial_last_dir)));
             let runtime = spawn_backend_process(app.handle());
             app.manage(BackendState(runtime));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             get_backend_url,
+            confirm_dialog,
             open_tei_file_dialog,
+            import_document_dialog,
             save_tei_file_dialog,
             write_tei_file,
             save_export_file_dialog,

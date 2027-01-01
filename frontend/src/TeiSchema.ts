@@ -801,9 +801,18 @@ export interface XmlSourceLocation {
   to: number;
 }
 
+export interface XmlTextSegment {
+  line: number;
+  col: number;
+  from: number;
+  to: number;
+  rawText: string;
+}
+
 export interface SerializedTeiResult {
   xml: string;
   locations: XmlSourceLocation[];
+  textSegments: XmlTextSegment[];
   headerStartLine: number;
   headerEndLine: number;
 }
@@ -811,6 +820,7 @@ export interface SerializedTeiResult {
 interface SerializerState {
   line: number;
   locations: XmlSourceLocation[];
+  textSegments: XmlTextSegment[];
 }
 
 export function serializeTeiXmlWithLineMap(
@@ -825,6 +835,7 @@ export function serializeTeiXmlWithLineMap(
   const state: SerializerState = {
     line: headerEndLine + 1,
     locations: [],
+    textSegments: [],
   };
 
   const indentedText = serializeNode(doc, 1, 0, state).trimEnd();
@@ -833,6 +844,7 @@ export function serializeTeiXmlWithLineMap(
   return {
     xml,
     locations: state.locations,
+    textSegments: state.textSegments,
     headerStartLine,
     headerEndLine,
   };
@@ -1025,7 +1037,18 @@ function serializeInlineChildren(
     activeMarks = targetMarks;
 
     if (child.isText) {
-      out += escapeXml(child.text ?? "");
+      const rawText = child.text ?? "";
+      const col = startCol + out.length;
+      if (rawText.length > 0) {
+        state.textSegments.push({
+          line,
+          col,
+          from: childPos,
+          to: childPos + child.nodeSize,
+          rawText,
+        });
+      }
+      out += escapeXml(rawText);
     } else if (child.type.name === "choice") {
       const col = startCol + out.length;
       const snippet = serializeChoiceNode(child);

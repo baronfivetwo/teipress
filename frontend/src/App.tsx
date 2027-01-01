@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { TeiEditor } from "./TeiEditor";
-import { buildApiUrl, isTauriDesktop, tauriQuitApp } from "./tauriBridge";
+import {
+  buildApiUrl,
+  confirmAction,
+  isTauriDesktop,
+  tauriQuitApp,
+} from "./tauriBridge";
 import "./TeiEditor.css";
 
 type ThemePreference = "system" | "light" | "dark";
@@ -73,7 +78,10 @@ export default function App() {
   const handleQuit = useCallback(async () => {
     if (
       hasUnsavedChanges &&
-      !window.confirm("You have unsaved changes. Quit TeiPress anyway?")
+      !(await confirmAction(
+        "You have unsaved changes. Quit TeiPress anyway?",
+        "Quit TeiPress"
+      ))
     ) {
       return;
     }

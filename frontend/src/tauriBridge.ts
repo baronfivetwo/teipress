@@ -22,6 +22,12 @@ export interface TauriSavedFile {
   fileName: string;
 }
 
+export interface TauriImportedDocument {
+  fileName: string;
+  content?: string | null;
+  base64Content?: string | null;
+}
+
 function getTauriInvoke(): TauriCoreApi["invoke"] | null {
   if (typeof window === "undefined") return null;
   const invoke = (window as GlobalTauriWindow).__TAURI__?.core?.invoke;
@@ -70,6 +76,12 @@ export async function tauriOpenTeiFile(): Promise<TauriOpenedFile | null> {
   return invoke<TauriOpenedFile | null>("open_tei_file_dialog");
 }
 
+export async function tauriPickImportDocument(): Promise<TauriImportedDocument | null> {
+  const invoke = getTauriInvoke();
+  if (!invoke) return null;
+  return invoke<TauriImportedDocument | null>("import_document_dialog");
+}
+
 export async function tauriSaveTeiFileAs(
   suggestedName: string,
   content: string
@@ -107,6 +119,17 @@ export async function tauriSaveExportFile(
     extension,
     content,
   });
+}
+
+export async function confirmAction(
+  message: string,
+  title = "TeiPress"
+): Promise<boolean> {
+  const invoke = getTauriInvoke();
+  if (invoke) {
+    return invoke<boolean>("confirm_dialog", { title, message });
+  }
+  return window.confirm(message);
 }
 
 export async function tauriQuitApp(): Promise<void> {
