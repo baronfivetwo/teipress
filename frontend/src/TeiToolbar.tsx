@@ -35,8 +35,12 @@ interface TeiToolbarProps {
   onWrapWidthChange: (width: WrapWidth) => void;
   showTagLabels: boolean;
   onToggleTagLabels: () => void;
+  showOutline: boolean;
+  onToggleOutline: () => void;
+  onOpenPalette: () => void;
   fileName: string;
   isDirty: boolean;
+  draftSavedAt: string | null;
   fileStatusMessage: string | null;
   onOpen: () => void;
   onSave: () => void;
@@ -54,8 +58,12 @@ export function TeiToolbar({
   onWrapWidthChange,
   showTagLabels,
   onToggleTagLabels,
+  showOutline,
+  onToggleOutline,
+  onOpenPalette,
   fileName,
   isDirty,
+  draftSavedAt,
   fileStatusMessage,
   onOpen,
   onSave,
@@ -161,6 +169,11 @@ export function TeiToolbar({
               </span>
             )}
           </span>
+          {isDirty && draftSavedAt && (
+            <span className="tei-draft-status" title="Local recovery snapshot saved">
+              Draft {draftSavedAt}
+            </span>
+          )}
           {!isDirty && fileStatusMessage && (
             <span className="tei-file-status">✓ {fileStatusMessage}</span>
           )}
@@ -196,6 +209,29 @@ export function TeiToolbar({
         </nav>
 
         <div className="tei-history-controls">
+          <button
+            type="button"
+            className="tei-tag-btn"
+            onMouseDown={(e) => {
+              e.preventDefault();
+              onOpenPalette();
+            }}
+            title="Open Quick-Tag Command Palette (Ctrl/Cmd+K or Ctrl/Cmd+Shift+P)"
+          >
+            Quick Tag (Ctrl+K)
+          </button>
+          <button
+            type="button"
+            className={`tei-tag-btn ${showOutline ? "is-active" : ""}`}
+            aria-pressed={showOutline}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              onToggleOutline();
+            }}
+            title="Toggle Document Outline Navigator"
+          >
+            Outline
+          </button>
           <button
             type="button"
             className={`tei-tag-btn ${showTagLabels ? "is-active" : ""}`}
