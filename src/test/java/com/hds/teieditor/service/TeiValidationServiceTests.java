@@ -161,4 +161,74 @@ class TeiValidationServiceTests {
         assertThat(response.valid()).isTrue();
         assertThat(response.issues()).isEmpty();
     }
+
+    @Test
+    void validatesEditorialAndStructuralTagsAgainstTeiAll(@TempDir Path tempDir) throws Exception {
+        TeiValidationService service = new TeiValidationService(tempDir.toString());
+        service.init();
+
+        String docWithEditorialAndBlocks = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <TEI xmlns="http://www.tei-c.org/ns/1.0">
+              <teiHeader>
+                <fileDesc>
+                  <titleStmt><title>Critical Edition Sample</title></titleStmt>
+                  <publicationStmt><p>Unpublished</p></publicationStmt>
+                  <sourceDesc><p>Manuscript transcription</p></sourceDesc>
+                </fileDesc>
+                <profileDesc>
+                  <particDesc>
+                    <listPerson>
+                      <person xml:id="ishmael">
+                        <persName>Ishmael</persName>
+                      </person>
+                    </listPerson>
+                  </particDesc>
+                </profileDesc>
+              </teiHeader>
+              <text>
+                <body>
+                  <div type="chapter">
+                    <head>Transcription</head>
+                    <p>
+                      He wrote <add place="above">quickly</add> and crossed out
+                      <del rend="strikethrough">slowly</del>, with an
+                      <unclear reason="faded" cert="medium">uncertain</unclear> word
+                      followed by <gap reason="damaged" quantity="3" unit="words"/>.
+                    </p>
+                    <p>
+                      Dual readings:
+                      <choice><sic>teh</sic><corr>the</corr></choice>,
+                      <choice><orig>colour</orig><reg>color</reg></choice>, and
+                      <choice><abbr>Capt.</abbr><expan>Captain</expan></choice>.
+                    </p>
+                    <list type="ordered">
+                      <head>Crew Manifest</head>
+                      <item>First mate</item>
+                      <item>Second mate</item>
+                    </list>
+                    <table>
+                      <row role="label">
+                        <cell>Name</cell>
+                        <cell>Role</cell>
+                      </row>
+                      <row>
+                        <cell>Ishmael</cell>
+                        <cell>Narrator</cell>
+                      </row>
+                    </table>
+                    <sp who="#ishmael">
+                      <speaker>Ishmael</speaker>
+                      <p>Call me Ishmael.</p>
+                    </sp>
+                  </div>
+                </body>
+              </text>
+            </TEI>
+            """;
+
+        ValidationResponse response = service.validate(docWithEditorialAndBlocks, "tei_all");
+        assertThat(response.valid()).isTrue();
+        assertThat(response.issues()).isEmpty();
+    }
 }

@@ -338,6 +338,30 @@ export function TeiEditor({
     (host: HTMLDivElement | null) => {
       if (!host) return;
 
+      const insertLineBreak = (
+        editorState: EditorState,
+        dispatch?: (tr: EditorState["tr"]) => void
+      ) => {
+        const { $from, from } = editorState.selection;
+        if (
+          !$from.parent.isTextblock ||
+          !$from.parent.canReplaceWith(
+            $from.index(),
+            $from.index(),
+            teiSchema.nodes.lb
+          )
+        ) {
+          return false;
+        }
+        if (dispatch) {
+          const lbNode = teiSchema.nodes.lb.create();
+          const tr = editorState.tr.replaceSelectionWith(lbNode);
+          tr.setSelection(TextSelection.create(tr.doc, from + lbNode.nodeSize));
+          dispatch(tr.scrollIntoView());
+        }
+        return true;
+      };
+
       const state = EditorState.create({
         schema: teiSchema,
         doc: initialDoc,
@@ -349,27 +373,15 @@ export function TeiEditor({
             "Mod-Shift-z": redo,
             "Mod-i": toggleMark(teiSchema.marks.hi, { rend: "italic" }),
             "Mod-b": toggleMark(teiSchema.marks.hi, { rend: "bold" }),
-            "Shift-Enter": (editorState, dispatch) => {
-              const { $to, to } = editorState.selection;
-              if (
-                !$to.parent.isTextblock ||
-                !$to.parent.canReplaceWith(
-                  $to.index(),
-                  $to.index(),
-                  teiSchema.nodes.lb
-                )
-              ) {
-                return false;
+            "Shift-Enter": insertLineBreak,
+            Enter: (editorState, dispatch) => {
+              // Inside a table <cell>, Enter inserts a visual line break (<lb/>)
+              // instead of splitting the cell into ragged columns
+              if (editorState.selection.$from.parent.type.name === "cell") {
+                return insertLineBreak(editorState, dispatch);
               }
-              if (dispatch) {
-                const lbNode = teiSchema.nodes.lb.create();
-                const tr = editorState.tr.insert(to, lbNode);
-                tr.setSelection(TextSelection.create(tr.doc, to + lbNode.nodeSize));
-                dispatch(tr.scrollIntoView());
-              }
-              return true;
+              return splitBlock(editorState, dispatch);
             },
-            Enter: splitBlock,
           }),
           keymap(baseKeymap),
           createValidationPlugin(),

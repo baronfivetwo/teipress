@@ -3,13 +3,18 @@ import { setBlockType } from "prosemirror-commands";
 import { redo, undo } from "prosemirror-history";
 import type { EditorView } from "prosemirror-view";
 import { teiSchema } from "./TeiSchema";
-import { TEI_MARK_TAGS, TEI_MILESTONE_TAGS } from "./teiTagRegistry";
+import {
+  TEI_MARK_TAGS,
+  TEI_MILESTONE_TAGS,
+  TEI_TAG_MAP,
+} from "./teiTagRegistry";
 import type { SelectionSnapshot } from "./selectionUtils";
 import {
-  canInsertLineGroup,
+  canInsertDivBlock,
   canToggleHead,
-  insertLineGroup,
+  insertDivBlock,
   insertNewDiv,
+  insertOrWrapChoice,
   insertTeiMilestone,
   selectBreadcrumbNode,
   setTeiBlockType,
@@ -60,7 +65,8 @@ export function TeiToolbar({
   if (!view || !snapshot) return null;
 
   const entityTags = TEI_MARK_TAGS.filter((t) => t.group === "entities");
-  const editorialTags = TEI_MARK_TAGS.filter((t) => t.group === "editorial");
+  const inlineTags = TEI_MARK_TAGS.filter((t) => t.group === "inline");
+  const editorialMarks = TEI_MARK_TAGS.filter((t) => t.group === "editorial");
 
   const canUndo = undo(view.state);
   const canRedo = redo(view.state);
@@ -69,7 +75,12 @@ export function TeiToolbar({
   const canSetQuote = setBlockType(teiSchema.nodes.block_quote)(view.state);
   const headActive = snapshot.activeBlock?.name === "head";
   const blockQuoteActive = snapshot.activeBlock?.name === "quote";
-  const canAddLg = canInsertLineGroup(view);
+  const canAddLg = canInsertDivBlock(view, "lg");
+  const canAddList = canInsertDivBlock(view, "list");
+  const canAddTable = canInsertDivBlock(view, "table");
+  const canAddSp = canInsertDivBlock(view, "sp");
+  const choiceActive = Boolean(snapshot.selectedChoice);
+  const gapActive = snapshot.selectedMilestone?.name === "gap";
 
   return (
     <div className="tei-toolbar">
@@ -277,11 +288,11 @@ export function TeiToolbar({
           </div>
         </div>
 
-        {/* Editorial / Inline */}
+        {/* General Inline */}
         <div className="tei-tag-group">
           <span className="tei-tag-group-label">Inline</span>
           <div className="tei-tag-group-buttons">
-            {editorialTags.map((tag) => {
+            {inlineTags.map((tag) => {
               const active = Boolean(snapshot.activeMarks[tag.name]);
               const allowed = snapshot.allowedMarks.includes(tag.name);
               return (
@@ -305,6 +316,76 @@ export function TeiToolbar({
           </div>
         </div>
 
+        {/* Editorial & Textual Criticism */}
+        <div className="tei-tag-group">
+          <span className="tei-tag-group-label">Editorial</span>
+          <div className="tei-tag-group-buttons">
+            {editorialMarks.map((tag) => {
+              const active = Boolean(snapshot.activeMarks[tag.name]);
+              const allowed = snapshot.allowedMarks.includes(tag.name);
+              return (
+                <button
+                  key={tag.name}
+                  type="button"
+                  disabled={!allowed}
+                  aria-pressed={active}
+                  className={`tei-tag-btn ${active ? "is-active" : ""}`}
+                  style={{ "--tag-accent": tag.accentColor } as CSSProperties}
+                  title={`${tag.description}${tag.shortcut ? ` (${tag.shortcut})` : ""}`}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    toggleTeiMark(view, tag.name, snapshot);
+                  }}
+                >
+                  &lt;{tag.label}&gt;
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              disabled={!snapshot.canInsertInlineNode}
+              aria-pressed={choiceActive}
+              className={`tei-tag-btn ${choiceActive ? "is-active" : ""}`}
+              style={
+                {
+                  "--tag-accent": TEI_TAG_MAP.choice?.accentColor ?? "#0072B2",
+                } as CSSProperties
+              }
+              title={
+                TEI_TAG_MAP.choice?.description ??
+                "Dual reading (<sic>/<corr>, <orig>/<reg>, or <abbr>/<expan>)"
+              }
+              onMouseDown={(e) => {
+                e.preventDefault();
+                insertOrWrapChoice(view);
+              }}
+            >
+              &lt;choice&gt;
+            </button>
+            <button
+              type="button"
+              disabled={!snapshot.canInsertInlineNode}
+              aria-pressed={gapActive}
+              className={`tei-tag-btn ${gapActive ? "is-active" : ""}`}
+              style={
+                {
+                  "--tag-accent": TEI_TAG_MAP.gap?.accentColor ?? "#E69F00",
+                } as CSSProperties
+              }
+              title={
+                TEI_TAG_MAP.gap?.description ??
+                "Omitted or missing material (<gap/>)"
+              }
+              onMouseDown={(e) => {
+                e.preventDefault();
+                insertTeiMilestone(view, "gap");
+              }}
+            >
+              &lt;gap/&gt;
+            </button>
+          </div>
+        </div>
+
         {/* Milestones */}
         <div className="tei-tag-group">
           <span className="tei-tag-group-label">Milestones</span>
@@ -313,7 +394,7 @@ export function TeiToolbar({
               <button
                 key={tag.name}
                 type="button"
-                disabled={!snapshot.canInsertMilestone}
+                disabled={!snapshot.canInsertInlineNode}
                 className="tei-tag-btn"
                 style={{ "--tag-accent": tag.accentColor } as CSSProperties}
                 title={`${tag.description}${tag.shortcut ? ` (${tag.shortcut})` : ""}`}
@@ -352,8 +433,8 @@ export function TeiToolbar({
               className={`tei-tag-btn ${headActive ? "is-active" : ""}`}
               title={
                 headActive
-                  ? "Convert heading back to paragraph (<p>)"
-                  : "Convert first block of section to heading (<head>)"
+                  ? "Convert heading back to default block"
+                  : "Convert first block of section, list, or stanza to heading (<head>)"
               }
               onMouseDown={(e) => {
                 e.preventDefault();
@@ -386,10 +467,51 @@ export function TeiToolbar({
               title="Insert verse line group (<lg><l>...</l></lg>)"
               onMouseDown={(e) => {
                 e.preventDefault();
-                insertLineGroup(view);
+                insertDivBlock(view, "lg");
               }}
             >
               +&lt;lg&gt;
+            </button>
+            <button
+              type="button"
+              disabled={!canAddList}
+              className="tei-tag-btn"
+              title="Insert list (<list><item>…</item></list>)"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                insertDivBlock(view, "list");
+              }}
+            >
+              +&lt;list&gt;
+            </button>
+            <button
+              type="button"
+              disabled={!canAddTable}
+              className="tei-tag-btn"
+              title="Insert 2×2 table (<table><row><cell>…</cell></row></table>)"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                insertDivBlock(view, "table");
+              }}
+            >
+              +&lt;table&gt;
+            </button>
+            <button
+              type="button"
+              disabled={!canAddSp}
+              className="tei-tag-btn"
+              style={
+                {
+                  "--tag-accent": TEI_TAG_MAP.sp?.accentColor ?? "#E69F00",
+                } as CSSProperties
+              }
+              title="Insert dramatic speech (<sp @who><speaker>…</speaker><p>…</p></sp>)"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                insertDivBlock(view, "sp");
+              }}
+            >
+              +&lt;sp&gt;
             </button>
             <button
               type="button"

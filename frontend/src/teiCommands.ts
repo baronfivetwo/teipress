@@ -4,7 +4,11 @@ import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
 import { teiSchema } from "./TeiSchema";
 import { TEI_TAG_MAP } from "./teiTagRegistry";
-import type { ActiveMarkInfo, SelectionSnapshot } from "./selectionUtils";
+import type {
+  ActiveMarkInfo,
+  EnclosingTableInfo,
+  SelectionSnapshot,
+} from "./selectionUtils";
 
 export function toggleTeiMark(
   view: EditorView,
@@ -16,7 +20,6 @@ export function toggleTeiMark(
 
   const active = snapshot.activeMarks[markName];
   if (active && !snapshot.hasSelection && active.from < active.to) {
-    // Cursor is inside an existing mark with no selection: remove the entire span
     const tr = view.state.tr.removeMark(active.from, active.to, markType);
     view.dispatch(tr.scrollIntoView());
     view.focus();
@@ -69,17 +72,66 @@ export function removeTeiMark(view: EditorView, markInfo: ActiveMarkInfo) {
 
 export function insertTeiMilestone(
   view: EditorView,
-  milestoneName: "lb" | "pb",
-  attrs: Record<string, string> = {}
+  milestoneName: "lb" | "pb" | "gap",
+  attrs?: Record<string, string>
 ) {
   const nodeType = teiSchema.nodes[milestoneName];
   if (!nodeType) return;
 
   const { state } = view;
   const insertPos = state.selection.to;
-  const node = nodeType.create(attrs);
+  const resolvedAttrs = attrs ?? TEI_TAG_MAP[milestoneName]?.defaultAttrs ?? {};
+  const node = nodeType.create(resolvedAttrs);
   const tr = state.tr.insert(insertPos, node);
-  tr.setSelection(TextSelection.create(tr.doc, insertPos + node.nodeSize));
+
+  if (milestoneName === "gap") {
+    // Select the new <gap/> immediately so the Tag Inspector opens for @reason/@quantity/@unit
+    tr.setSelection(NodeSelection.create(tr.doc, insertPos));
+  } else {
+    tr.setSelection(TextSelection.create(tr.doc, insertPos + node.nodeSize));
+  }
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+}
+
+export function insertOrWrapChoice(view: EditorView) {
+  const { state } = view;
+  const { from, to, empty, $from } = state.selection;
+  if (
+    !$from.parent.isTextblock ||
+    !$from.parent.canReplaceWith(
+      $from.index(),
+      $from.index(),
+      teiSchema.nodes.choice
+    )
+  ) {
+    return;
+  }
+
+  const primary = empty ? "" : state.doc.textBetween(from, to, " ");
+  const choiceNode = teiSchema.nodes.choice.create({
+    variant: "sic-corr",
+    primary,
+    secondary: "",
+  });
+
+  const tr = empty
+    ? state.tr.insert(from, choiceNode)
+    : state.tr.replaceWith(from, to, choiceNode);
+  tr.setSelection(NodeSelection.create(tr.doc, from));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+}
+
+export function unwrapChoiceAt(view: EditorView, pos: number) {
+  const node = view.state.doc.nodeAt(pos);
+  if (!node || node.type.name !== "choice") return;
+
+  const primary = String(node.attrs.primary ?? "");
+  const tr = primary
+    ? view.state.tr.replaceWith(pos, pos + node.nodeSize, teiSchema.text(primary))
+    : view.state.tr.delete(pos, pos + node.nodeSize);
+  tr.setSelection(TextSelection.create(tr.doc, pos + primary.length));
   view.dispatch(tr.scrollIntoView());
   view.focus();
 }
@@ -93,10 +145,13 @@ export function updateNodeAttr(
   const node = view.state.doc.nodeAt(pos);
   if (!node) return;
 
-  const tr = view.state.tr.setNodeMarkup(pos, undefined, {
-    ...node.attrs,
-    [attrName]: value,
-  });
+  const tr = view.state.tr.setNodeAttribute(pos, attrName, value);
+  if (
+    view.state.selection instanceof NodeSelection &&
+    view.state.selection.from === pos
+  ) {
+    tr.setSelection(NodeSelection.create(tr.doc, pos));
+  }
   view.dispatch(tr);
 }
 
@@ -115,7 +170,7 @@ export function deleteNodeAt(view: EditorView, pos: number) {
   view.focus();
 }
 
-export function deleteLineGroupAt(view: EditorView, pos: number) {
+export function deleteContainerOrFallbackToP(view: EditorView, pos: number) {
   const node = view.state.doc.nodeAt(pos);
   if (!node) return;
 
@@ -124,7 +179,7 @@ export function deleteLineGroupAt(view: EditorView, pos: number) {
     return;
   }
 
-  // If <lg> is the sole body block inside <div>, replace it with an empty <p> to keep valid TEI
+  // If this container is the sole body child inside <div>, replace with an empty <p>
   const tr = view.state.tr.replaceWith(
     pos,
     pos + node.nodeSize,
@@ -137,7 +192,7 @@ export function deleteLineGroupAt(view: EditorView, pos: number) {
 
 export function setTeiBlockType(
   view: EditorView,
-  blockName: "p" | "head" | "block_quote" | "l"
+  blockName: "p" | "head" | "block_quote" | "l" | "item"
 ) {
   const nodeType = teiSchema.nodes[blockName];
   if (!nodeType) return;
@@ -153,7 +208,12 @@ export function canToggleHead(view: EditorView): boolean {
   const currentBlockName = $from.parent.type.name;
   const parentContainer = $from.node($from.depth - 1);
   if (currentBlockName === "head") {
-    const revertTarget = parentContainer.type.name === "lg" ? teiSchema.nodes.l : teiSchema.nodes.p;
+    const revertTarget =
+      parentContainer.type.name === "lg"
+        ? teiSchema.nodes.l
+        : parentContainer.type.name === "list"
+          ? teiSchema.nodes.item
+          : teiSchema.nodes.p;
     return setBlockType(revertTarget)(view.state);
   }
 
@@ -161,12 +221,13 @@ export function canToggleHead(view: EditorView): boolean {
     return true;
   }
 
-  // Allow converting the sole <p>/<l> at the start of a <div> or <lg> by adding a trailing block
   const indexInParent = $from.index($from.depth - 1);
   return (
     indexInParent === 0 &&
     parentContainer.childCount === 1 &&
-    (parentContainer.type.name === "div" || parentContainer.type.name === "lg")
+    (parentContainer.type.name === "div" ||
+      parentContainer.type.name === "lg" ||
+      parentContainer.type.name === "list")
   );
 }
 
@@ -183,7 +244,12 @@ export function toggleTeiBlockType(
 
   if (blockName === "head") {
     if (currentBlockName === "head") {
-      const revertTarget = parentContainer.type.name === "lg" ? "l" : "p";
+      const revertTarget =
+        parentContainer.type.name === "lg"
+          ? "l"
+          : parentContainer.type.name === "list"
+            ? "item"
+            : "p";
       setTeiBlockType(view, revertTarget);
       return;
     }
@@ -193,17 +259,20 @@ export function toggleTeiBlockType(
       return;
     }
 
-    // Solo <p> in <div> or solo <l> in <lg>: append an empty sibling block first so <head> is valid
     const indexInParent = $from.index($from.depth - 1);
     if (
       indexInParent === 0 &&
       parentContainer.childCount === 1 &&
-      (parentContainer.type.name === "div" || parentContainer.type.name === "lg")
+      (parentContainer.type.name === "div" ||
+        parentContainer.type.name === "lg" ||
+        parentContainer.type.name === "list")
     ) {
       const trailingNode =
         parentContainer.type.name === "lg"
           ? teiSchema.nodes.l.create()
-          : teiSchema.nodes.p.create();
+          : parentContainer.type.name === "list"
+            ? teiSchema.nodes.item.create()
+            : teiSchema.nodes.p.create();
       const tr = state.tr;
       tr.insert($from.after(), trailingNode);
       tr.setNodeMarkup($from.before(), teiSchema.nodes.head);
@@ -217,31 +286,71 @@ export function toggleTeiBlockType(
   setTeiBlockType(view, targetName);
 }
 
-export function canInsertLineGroup(view: EditorView): boolean {
+export function canInsertDivBlock(
+  view: EditorView,
+  blockType: "lg" | "list" | "table" | "sp"
+): boolean {
   const { $from } = view.state.selection;
+  const nodeType = teiSchema.nodes[blockType];
+  if (!nodeType) return false;
+
   for (let d = $from.depth; d >= 1; d--) {
     if ($from.node(d).type.name === "div" && d + 1 <= $from.depth) {
       const insertIndex = $from.index(d) + 1;
-      return $from.node(d).canReplaceWith(insertIndex, insertIndex, teiSchema.nodes.lg);
+      return $from.node(d).canReplaceWith(insertIndex, insertIndex, nodeType);
     }
   }
   return false;
 }
 
-export function insertLineGroup(view: EditorView) {
+export function insertDivBlock(
+  view: EditorView,
+  blockType: "lg" | "list" | "table" | "sp"
+) {
   const { $from } = view.state.selection;
+  const nodeType = teiSchema.nodes[blockType];
+  if (!nodeType) return;
+
   for (let d = $from.depth; d >= 1; d--) {
     if ($from.node(d).type.name === "div" && d + 1 <= $from.depth) {
       const insertIndex = $from.index(d) + 1;
-      if (!$from.node(d).canReplaceWith(insertIndex, insertIndex, teiSchema.nodes.lg)) {
+      if (!$from.node(d).canReplaceWith(insertIndex, insertIndex, nodeType)) {
         return;
       }
+
       const insertPos = $from.after(d + 1);
-      const lgNode = teiSchema.nodes.lg.create({ type: "stanza" }, [
-        teiSchema.nodes.l.create(),
-      ]);
-      const tr = view.state.tr.insert(insertPos, lgNode);
-      tr.setSelection(TextSelection.create(tr.doc, insertPos + 2));
+      let newNode: Node;
+      let cursorOffset = 2;
+
+      if (blockType === "lg") {
+        newNode = teiSchema.nodes.lg.create({ type: "stanza" }, [
+          teiSchema.nodes.l.create(),
+        ]);
+      } else if (blockType === "list") {
+        newNode = teiSchema.nodes.list.create({ type: "simple" }, [
+          teiSchema.nodes.item.create(),
+        ]);
+      } else if (blockType === "table") {
+        newNode = teiSchema.nodes.table.create(null, [
+          teiSchema.nodes.row.create({ role: "label" }, [
+            teiSchema.nodes.cell.create(),
+            teiSchema.nodes.cell.create(),
+          ]),
+          teiSchema.nodes.row.create(null, [
+            teiSchema.nodes.cell.create(),
+            teiSchema.nodes.cell.create(),
+          ]),
+        ]);
+        cursorOffset = 3; // inside table -> row -> cell
+      } else {
+        newNode = teiSchema.nodes.sp.create({ who: "" }, [
+          teiSchema.nodes.speaker.create(),
+          teiSchema.nodes.p.create(),
+        ]);
+      }
+
+      const tr = view.state.tr.insert(insertPos, newNode);
+      tr.setSelection(TextSelection.create(tr.doc, insertPos + cursorOffset));
       view.dispatch(tr.scrollIntoView());
       view.focus();
       return;
@@ -249,18 +358,119 @@ export function insertLineGroup(view: EditorView) {
   }
 }
 
+export function addTableRowAfter(
+  view: EditorView,
+  tableInfo: EnclosingTableInfo
+) {
+  const rowNode = view.state.doc.nodeAt(tableInfo.rowPos);
+  if (!rowNode) return;
+
+  const insertPos = tableInfo.rowPos + rowNode.nodeSize;
+  const cells = Array.from({ length: Math.max(tableInfo.colCount, 1) }, () =>
+    teiSchema.nodes.cell.create()
+  );
+  const newRow = teiSchema.nodes.row.create(null, cells);
+  const tr = view.state.tr.insert(insertPos, newRow);
+  tr.setSelection(TextSelection.create(tr.doc, insertPos + 2));
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+}
+
+export function deleteTableRow(
+  view: EditorView,
+  tableInfo: EnclosingTableInfo
+) {
+  if (tableInfo.rowCount <= 1) return;
+  deleteNodeAt(view, tableInfo.rowPos);
+}
+
+export function addTableColAfter(
+  view: EditorView,
+  tableInfo: EnclosingTableInfo
+) {
+  const tableNode = view.state.doc.nodeAt(tableInfo.pos);
+  if (!tableNode) return;
+
+  const { tr } = view.state;
+  const insertPositions: number[] = [];
+
+  let rowOffset = tableInfo.pos + 1;
+  tableNode.forEach((row) => {
+    let cellOffset = rowOffset + 1;
+    let targetPos = cellOffset;
+    row.forEach((cell, _offset, idx) => {
+      if (idx <= tableInfo.colIndex) {
+        targetPos = cellOffset + cell.nodeSize;
+      }
+      cellOffset += cell.nodeSize;
+    });
+    insertPositions.push(targetPos);
+    rowOffset += row.nodeSize;
+  });
+
+  // Insert in reverse document order so earlier positions stay valid
+  for (let i = insertPositions.length - 1; i >= 0; i--) {
+    tr.insert(insertPositions[i], teiSchema.nodes.cell.create());
+  }
+
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+}
+
+export function deleteTableCol(
+  view: EditorView,
+  tableInfo: EnclosingTableInfo
+) {
+  if (tableInfo.colCount <= 1) return;
+  const tableNode = view.state.doc.nodeAt(tableInfo.pos);
+  if (!tableNode) return;
+
+  const { tr } = view.state;
+  const rangesToDelete: { from: number; to: number }[] = [];
+
+  let rowOffset = tableInfo.pos + 1;
+  tableNode.forEach((row) => {
+    if (row.childCount <= 1) {
+      rowOffset += row.nodeSize;
+      return;
+    }
+    const targetCol = Math.min(tableInfo.colIndex, row.childCount - 1);
+    let cellOffset = rowOffset + 1;
+    row.forEach((cell, _offset, idx) => {
+      if (idx === targetCol) {
+        rangesToDelete.push({ from: cellOffset, to: cellOffset + cell.nodeSize });
+      }
+      cellOffset += cell.nodeSize;
+    });
+    rowOffset += row.nodeSize;
+  });
+
+  for (let i = rangesToDelete.length - 1; i >= 0; i--) {
+    tr.delete(rangesToDelete[i].from, rangesToDelete[i].to);
+  }
+
+  view.dispatch(tr.scrollIntoView());
+  view.focus();
+}
+
+export function toggleTableRowHeader(
+  view: EditorView,
+  tableInfo: EnclosingTableInfo
+) {
+  const nextRole = tableInfo.rowRole === "label" ? "" : "label";
+  updateNodeAttr(view, tableInfo.rowPos, "role", nextRole);
+}
+
 export function insertNewDiv(view: EditorView) {
   const { $from } = view.state.selection;
-  // Find nearest enclosing <div> and insert a sibling <div> right after it
   for (let d = $from.depth; d >= 1; d--) {
     if ($from.node(d).type.name === "div") {
       const insertPos = $from.after(d);
       const divNode = teiSchema.nodes.div.create({ type: "section" }, [
-        teiSchema.nodes.head.create(null, teiSchema.text("New Section")),
+        teiSchema.nodes.head.create(),
         teiSchema.nodes.p.create(),
       ]);
       const tr = view.state.tr.insert(insertPos, divNode);
-      // Place cursor at start of the new <head>
       tr.setSelection(TextSelection.create(tr.doc, insertPos + 2));
       view.dispatch(tr.scrollIntoView());
       view.focus();
@@ -291,7 +501,7 @@ export function selectBreadcrumbNode(
 }
 
 /**
- * Counts how many tagged spans reference each "#xml-id" per entity mark type in the manuscript.
+ * Counts how many tagged spans (and <sp @who> speeches) reference each "#xml-id".
  * Returns a map keyed by `${markName}:#${id}` -> count.
  */
 export function countEntityRefsInDoc(doc: Node): Record<string, number> {
@@ -299,10 +509,19 @@ export function countEntityRefsInDoc(doc: Node): Record<string, number> {
   const entityMarks = new Set(["persName", "placeName", "orgName"]);
 
   doc.descendants((node) => {
+    if (node.type.name === "sp") {
+      const who = typeof node.attrs.who === "string" ? node.attrs.who.trim() : "";
+      if (who.startsWith("#")) {
+        const key = `persName:${who}`;
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+      return;
+    }
     if (!node.isText) return;
     for (const mark of node.marks) {
       if (!entityMarks.has(mark.type.name)) continue;
-      const ref = typeof mark.attrs.ref === "string" ? mark.attrs.ref.trim() : "";
+      const ref =
+        typeof mark.attrs.ref === "string" ? mark.attrs.ref.trim() : "";
       if (!ref.startsWith("#")) continue;
       const key = `${mark.type.name}:${ref}`;
       counts[key] = (counts[key] ?? 0) + 1;
@@ -313,8 +532,7 @@ export function countEntityRefsInDoc(doc: Node): Record<string, number> {
 }
 
 /**
- * Updates all references to `#oldId` -> `#newId` on a given entity mark type across the manuscript.
- * Returns the number of text spans updated.
+ * Updates all references to `#oldId` -> `#newId` across inline marks and `<sp @who>`.
  */
 export function renameEntityRefsInDoc(
   view: EditorView,
@@ -331,6 +549,11 @@ export function renameEntityRefsInDoc(
   let updatedCount = 0;
 
   doc.descendants((node, pos) => {
+    if (markName === "persName" && node.type.name === "sp" && node.attrs.who === oldRef) {
+      tr.setNodeMarkup(pos, undefined, { ...node.attrs, who: newRef });
+      updatedCount++;
+      return;
+    }
     if (!node.isText) return;
     const existing = markType.isInSet(node.marks);
     if (!existing || existing.attrs.ref !== oldRef) return;

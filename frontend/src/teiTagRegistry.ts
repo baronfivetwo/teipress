@@ -1,5 +1,10 @@
-export type TeiTagKind = "mark" | "milestone" | "block";
-export type TeiTagGroup = "entities" | "editorial" | "milestones" | "structure";
+export type TeiTagKind = "mark" | "milestone" | "choice" | "block";
+export type TeiTagGroup =
+  | "entities"
+  | "inline"
+  | "editorial"
+  | "milestones"
+  | "structure";
 
 export interface TeiAttrDefinition {
   name: string;
@@ -69,12 +74,12 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     ],
   },
 
-  // Editorial / formatting (inline marks)
+  // General inline / formatting marks
   {
     name: "hi",
     label: "hi",
     kind: "mark",
-    group: "editorial",
+    group: "inline",
     description: "Typographically distinct / highlighted text",
     accentColor: "#D55E00",
     shortcut: "Mod-i",
@@ -98,7 +103,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     name: "emph",
     label: "emph",
     kind: "mark",
-    group: "editorial",
+    group: "inline",
     description: "Linguistically emphasized text",
     accentColor: "#CC79A7",
     attrs: [],
@@ -107,7 +112,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     name: "foreign",
     label: "foreign",
     kind: "mark",
-    group: "editorial",
+    group: "inline",
     description: "Word or phrase in another language",
     accentColor: "#56B4E9",
     attrs: [
@@ -118,7 +123,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     name: "term",
     label: "term",
     kind: "mark",
-    group: "editorial",
+    group: "inline",
     description: "Technical or glossary term",
     accentColor: "#0072B2",
     attrs: [
@@ -130,7 +135,7 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     name: "note",
     label: "note",
     kind: "mark",
-    group: "editorial",
+    group: "inline",
     description: "Inline editorial or textual note",
     accentColor: "#D4B800",
     defaultAttrs: { place: "foot" },
@@ -168,12 +173,155 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     name: "quote",
     label: "quote",
     kind: "mark",
-    group: "editorial",
+    group: "inline",
     description: "Inline quotation within a paragraph or line",
     accentColor: "#D55E00",
     attrs: [
       { name: "source", label: "@source", type: "text", placeholder: "#bibl-id" },
       { name: "type", label: "@type", type: "text", placeholder: "epigraph" },
+    ],
+  },
+
+  // Editorial & textual criticism
+  {
+    name: "add",
+    label: "add",
+    kind: "mark",
+    group: "editorial",
+    description: "Scribal or authorial addition (<add>)",
+    accentColor: "#009E73",
+    defaultAttrs: { place: "above" },
+    attrs: [
+      {
+        name: "place",
+        label: "@place",
+        type: "select",
+        allowCustom: true,
+        placeholder: "Custom placement",
+        options: [
+          { value: "", label: "(none)" },
+          { value: "above", label: "above" },
+          { value: "below", label: "below" },
+          { value: "inline", label: "inline" },
+          { value: "margin", label: "margin" },
+          { value: "top", label: "top" },
+          { value: "bottom", label: "bottom" },
+          { value: "overleaf", label: "overleaf" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "del",
+    label: "del",
+    kind: "mark",
+    group: "editorial",
+    description: "Deleted or crossed-out passage (<del>)",
+    accentColor: "#D55E00",
+    defaultAttrs: { rend: "strikethrough" },
+    attrs: [
+      {
+        name: "rend",
+        label: "@rend",
+        type: "select",
+        allowCustom: true,
+        placeholder: "Custom deletion style",
+        options: [
+          { value: "", label: "(none)" },
+          { value: "strikethrough", label: "strikethrough" },
+          { value: "overstrike", label: "overstrike" },
+          { value: "erasure", label: "erasure" },
+          { value: "subpunction", label: "subpunction" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "unclear",
+    label: "unclear",
+    kind: "mark",
+    group: "editorial",
+    description: "Illegible, faded, or uncertain reading (<unclear>)",
+    accentColor: "#CC79A7",
+    defaultAttrs: { reason: "illegible" },
+    attrs: [
+      {
+        name: "reason",
+        label: "@reason",
+        type: "select",
+        allowCustom: true,
+        placeholder: "Custom reason",
+        options: [
+          { value: "", label: "(none)" },
+          { value: "illegible", label: "illegible" },
+          { value: "faded", label: "faded" },
+          { value: "damaged", label: "damaged" },
+          { value: "smudged", label: "smudged" },
+          { value: "torn", label: "torn" },
+        ],
+      },
+      {
+        name: "cert",
+        label: "@cert",
+        type: "select",
+        options: [
+          { value: "", label: "(none)" },
+          { value: "high", label: "high" },
+          { value: "medium", label: "medium" },
+          { value: "low", label: "low" },
+          { value: "unknown", label: "unknown" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "choice",
+    label: "choice",
+    kind: "choice",
+    group: "editorial",
+    description: "Dual reading (<sic>/<corr>, <orig>/<reg>, or <abbr>/<expan>)",
+    accentColor: "#0072B2",
+    attrs: [],
+  },
+  {
+    name: "gap",
+    label: "gap/",
+    kind: "milestone",
+    group: "editorial",
+    description: "Omitted or missing material (<gap/>)",
+    accentColor: "#E69F00",
+    defaultAttrs: { reason: "illegible" },
+    attrs: [
+      {
+        name: "reason",
+        label: "@reason",
+        type: "select",
+        allowCustom: true,
+        placeholder: "Custom reason",
+        options: [
+          { value: "", label: "(none)" },
+          { value: "illegible", label: "illegible" },
+          { value: "damaged", label: "damaged" },
+          { value: "omitted", label: "omitted" },
+          { value: "cancelled", label: "cancelled" },
+          { value: "lost", label: "lost" },
+        ],
+      },
+      { name: "quantity", label: "@quantity", type: "text", placeholder: "3" },
+      {
+        name: "unit",
+        label: "@unit",
+        type: "select",
+        allowCustom: true,
+        placeholder: "Custom unit",
+        options: [
+          { value: "", label: "(none)" },
+          { value: "chars", label: "chars" },
+          { value: "words", label: "words" },
+          { value: "lines", label: "lines" },
+          { value: "pages", label: "pages" },
+        ],
+      },
     ],
   },
 
@@ -260,6 +408,51 @@ export const TEI_TAG_REGISTRY: TeiTagDefinition[] = [
     attrs: [],
   },
   {
+    name: "list",
+    label: "list",
+    kind: "block",
+    group: "structure",
+    description: "List of items (<list><item>…</item></list>)",
+    accentColor: "#334155",
+    defaultAttrs: { type: "simple" },
+    attrs: [
+      {
+        name: "type",
+        label: "@type",
+        type: "select",
+        allowCustom: true,
+        placeholder: "Custom list type",
+        options: [
+          { value: "", label: "(none)" },
+          { value: "simple", label: "simple" },
+          { value: "bulleted", label: "bulleted" },
+          { value: "ordered", label: "ordered" },
+          { value: "gloss", label: "gloss" },
+        ],
+      },
+    ],
+  },
+  {
+    name: "table",
+    label: "table",
+    kind: "block",
+    group: "structure",
+    description: "TEI table (<table><row><cell>…</cell></row></table>)",
+    accentColor: "#334155",
+    attrs: [],
+  },
+  {
+    name: "sp",
+    label: "sp",
+    kind: "block",
+    group: "structure",
+    description: "Dramatic speech (<sp @who><speaker>…</speaker><p>…</p></sp>)",
+    accentColor: "#E69F00",
+    attrs: [
+      { name: "who", label: "@who", type: "text", placeholder: "#ishmael" },
+    ],
+  },
+  {
     name: "div",
     label: "div",
     kind: "block",
@@ -302,5 +495,7 @@ export const TEI_TAG_MAP: Record<string, TeiTagDefinition> = Object.fromEntries(
 );
 
 export const TEI_MARK_TAGS = TEI_TAG_REGISTRY.filter((t) => t.kind === "mark");
-export const TEI_MILESTONE_TAGS = TEI_TAG_REGISTRY.filter((t) => t.kind === "milestone");
+export const TEI_MILESTONE_TAGS = TEI_TAG_REGISTRY.filter(
+  (t) => t.kind === "milestone" && t.group === "milestones"
+);
 export const TEI_BLOCK_TAGS = TEI_TAG_REGISTRY.filter((t) => t.kind === "block");
