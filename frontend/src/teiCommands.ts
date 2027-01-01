@@ -1,3 +1,4 @@
+import type { Node } from "prosemirror-model";
 import { setBlockType, toggleMark } from "prosemirror-commands";
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
@@ -287,4 +288,62 @@ export function selectBreadcrumbNode(
   );
   view.dispatch(tr.scrollIntoView());
   view.focus();
+}
+
+/**
+ * Counts how many tagged spans reference each "#xml-id" per entity mark type in the manuscript.
+ * Returns a map keyed by `${markName}:#${id}` -> count.
+ */
+export function countEntityRefsInDoc(doc: Node): Record<string, number> {
+  const counts: Record<string, number> = {};
+  const entityMarks = new Set(["persName", "placeName", "orgName"]);
+
+  doc.descendants((node) => {
+    if (!node.isText) return;
+    for (const mark of node.marks) {
+      if (!entityMarks.has(mark.type.name)) continue;
+      const ref = typeof mark.attrs.ref === "string" ? mark.attrs.ref.trim() : "";
+      if (!ref.startsWith("#")) continue;
+      const key = `${mark.type.name}:${ref}`;
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+  });
+
+  return counts;
+}
+
+/**
+ * Updates all references to `#oldId` -> `#newId` on a given entity mark type across the manuscript.
+ * Returns the number of text spans updated.
+ */
+export function renameEntityRefsInDoc(
+  view: EditorView,
+  markName: "persName" | "placeName" | "orgName",
+  oldId: string,
+  newId: string
+): number {
+  const markType = teiSchema.marks[markName];
+  if (!markType || oldId === newId) return 0;
+
+  const oldRef = `#${oldId}`;
+  const newRef = `#${newId}`;
+  const { tr, doc } = view.state;
+  let updatedCount = 0;
+
+  doc.descendants((node, pos) => {
+    if (!node.isText) return;
+    const existing = markType.isInSet(node.marks);
+    if (!existing || existing.attrs.ref !== oldRef) return;
+
+    const from = pos;
+    const to = pos + node.nodeSize;
+    tr.removeMark(from, to, markType);
+    tr.addMark(from, to, markType.create({ ...existing.attrs, ref: newRef }));
+    updatedCount++;
+  });
+
+  if (updatedCount > 0) {
+    view.dispatch(tr);
+  }
+  return updatedCount;
 }

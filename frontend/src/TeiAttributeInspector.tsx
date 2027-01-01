@@ -1,7 +1,18 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { EditorView } from "prosemirror-view";
 import { TEI_TAG_MAP, type TeiAttrDefinition } from "./teiTagRegistry";
 import type { SelectionSnapshot } from "./selectionUtils";
+import {
+  AUTHORITY_KIND_MAP,
+  generateUniqueXmlId,
+  getAllAuthorityIds,
+  getEntriesByKind,
+  isValidXmlId,
+  markNameToAuthorityKind,
+  type AuthorityCollection,
+  type AuthorityEntry,
+  type AuthorityKind,
+} from "./teiAuthorityUtils";
 import {
   canDeleteNodeAt,
   deleteLineGroupAt,
@@ -15,6 +26,8 @@ import {
 interface TeiAttributeInspectorProps {
   view: EditorView | null;
   snapshot: SelectionSnapshot | null;
+  authorities: AuthorityCollection;
+  onQuickAddAuthority: (entry: AuthorityEntry) => void;
 }
 
 const CUSTOM_SENTINEL = "__custom__";
@@ -91,9 +104,153 @@ function AttrField({
   );
 }
 
+function EntityRefField({
+  def,
+  value,
+  markText,
+  kind,
+  authorities,
+  onChange,
+  onQuickAddAuthority,
+}: {
+  def: TeiAttrDefinition;
+  value: string;
+  markText: string;
+  kind: AuthorityKind;
+  authorities: AuthorityCollection;
+  onChange: (next: string) => void;
+  onQuickAddAuthority: (entry: AuthorityEntry) => void;
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+
+  const cfg = AUTHORITY_KIND_MAP[kind];
+  const entries = getEntriesByKind(authorities, kind);
+  const allIds = useMemo(() => getAllAuthorityIds(authorities), [authorities]);
+
+  const query = value.trim().replace(/^#+/, "").toLowerCase();
+  const suggestions = useMemo(() => {
+    if (!query) return entries;
+    return entries.filter(
+      (e) =>
+        e.id.toLowerCase().includes(query) ||
+        e.name.toLowerCase().includes(query) ||
+        e.note.toLowerCase().includes(query)
+    );
+  }, [entries, query]);
+
+  const trimmedVal = value.trim();
+  const isLocalHashRef = trimmedVal.startsWith("#") && trimmedVal.length > 1;
+  const localRefId = isLocalHashRef ? trimmedVal.slice(1) : "";
+  const resolvedEntry = isLocalHashRef
+    ? entries.find((e) => e.id === localRefId) ?? null
+    : null;
+  const unresolvedValidId =
+    isLocalHashRef && !resolvedEntry && isValidXmlId(localRefId) && !allIds.has(localRefId);
+
+  const handleQuickAddFromText = () => {
+    const label = markText.trim();
+    if (!label) return;
+    const id = generateUniqueXmlId(label, allIds, kind);
+    onQuickAddAuthority({ kind, id, name: label, note: "" });
+    onChange(`#${id}`);
+    setIsOpen(false);
+  };
+
+  const handleCreateUnresolvedRef = () => {
+    if (!unresolvedValidId) return;
+    onQuickAddAuthority({
+      kind,
+      id: localRefId,
+      name: markText.trim() || localRefId,
+      note: "",
+    });
+  };
+
+  return (
+    <div className="tei-inspector-field tei-ref-combobox">
+      <label className="tei-inspector-field">
+        <span className="tei-inspector-label">{def.label}</span>
+        <input
+          type="text"
+          className="tei-inspector-input tei-mono-input"
+          value={value}
+          placeholder={def.placeholder}
+          role="combobox"
+          aria-expanded={isOpen && suggestions.length > 0}
+          aria-autocomplete="list"
+          onFocus={() => setIsOpen(true)}
+          onBlur={() => setIsOpen(false)}
+          onChange={(e) => {
+            onChange(e.target.value);
+            setIsOpen(true);
+          }}
+        />
+      </label>
+
+      {isOpen && suggestions.length > 0 && (
+        <ul className="tei-ref-dropdown" role="listbox" aria-label={`${cfg.pluralLabel} suggestions`}>
+          {suggestions.slice(0, 8).map((entry) => (
+            <li key={entry.id} role="option" aria-selected={trimmedVal === `#${entry.id}`}>
+              <button
+                type="button"
+                className={`tei-ref-option ${trimmedVal === `#${entry.id}` ? "is-selected" : ""}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onChange(`#${entry.id}`);
+                  setIsOpen(false);
+                }}
+              >
+                <span className="tei-ref-option-name">{entry.name}</span>
+                <code className="tei-ref-option-id">#{entry.id}</code>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {resolvedEntry && (
+        <div className="tei-ref-status is-resolved">
+          ✓ {resolvedEntry.name}
+          {resolvedEntry.note ? ` — ${resolvedEntry.note}` : ""}
+        </div>
+      )}
+
+      {isLocalHashRef && !resolvedEntry && (
+        <div className="tei-ref-status is-unresolved">
+          <span>
+            ⚠ <code>#{localRefId}</code> not in <code>&lt;{cfg.listTag}&gt;</code>
+          </span>
+          {unresolvedValidId && (
+            <button
+              type="button"
+              className="tei-ref-quickadd-btn"
+              onClick={handleCreateUnresolvedRef}
+            >
+              + Create #{localRefId}
+            </button>
+          )}
+        </div>
+      )}
+
+      {!trimmedVal && markText.trim() && (
+        <button
+          type="button"
+          className="tei-ref-quickadd-btn"
+          onClick={handleQuickAddFromText}
+          title={`Add "${markText.trim()}" to <${cfg.listTag}> and link @ref`}
+        >
+          + Add &ldquo;{markText.trim()}&rdquo; to &lt;{cfg.listTag}&gt;
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function TeiAttributeInspector({
   view,
   snapshot,
+  authorities,
+  onQuickAddAuthority,
 }: TeiAttributeInspectorProps) {
   if (!view || !snapshot) return null;
 
@@ -146,6 +303,7 @@ export function TeiAttributeInspector({
         activeMarkList.map((markInfo) => {
           const def = TEI_TAG_MAP[markInfo.name];
           if (!def) return null;
+          const authorityKind = markNameToAuthorityKind(markInfo.name);
           return (
             <div key={markInfo.name} className="tei-inspector-card">
               <div className="tei-inspector-card-header">
@@ -165,16 +323,31 @@ export function TeiAttributeInspector({
               </div>
               {def.attrs.length > 0 ? (
                 <div className="tei-inspector-fields">
-                  {def.attrs.map((attrDef) => (
-                    <AttrField
-                      key={`${markInfo.name}-${markInfo.from}-${attrDef.name}`}
-                      def={attrDef}
-                      value={markInfo.attrs[attrDef.name] ?? ""}
-                      onChange={(val) =>
-                        updateTeiMarkAttr(view, markInfo, attrDef.name, val)
-                      }
-                    />
-                  ))}
+                  {def.attrs.map((attrDef) =>
+                    authorityKind && attrDef.name === "ref" ? (
+                      <EntityRefField
+                        key={`${markInfo.name}-${markInfo.from}-${attrDef.name}`}
+                        def={attrDef}
+                        value={markInfo.attrs[attrDef.name] ?? ""}
+                        markText={markInfo.text}
+                        kind={authorityKind}
+                        authorities={authorities}
+                        onChange={(val) =>
+                          updateTeiMarkAttr(view, markInfo, attrDef.name, val)
+                        }
+                        onQuickAddAuthority={onQuickAddAuthority}
+                      />
+                    ) : (
+                      <AttrField
+                        key={`${markInfo.name}-${markInfo.from}-${attrDef.name}`}
+                        def={attrDef}
+                        value={markInfo.attrs[attrDef.name] ?? ""}
+                        onChange={(val) =>
+                          updateTeiMarkAttr(view, markInfo, attrDef.name, val)
+                        }
+                      />
+                    )
+                  )}
                 </div>
               ) : (
                 <div className="tei-inspector-empty-attrs">No attributes</div>

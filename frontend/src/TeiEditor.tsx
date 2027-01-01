@@ -14,13 +14,23 @@ import {
   DEFAULT_TEI_HEADER_XML,
   extractTeiHeader,
 } from "./teiHeaderUtils";
+import {
+  AUTHORITY_KIND_MAP,
+  deleteAuthorityFromHeader,
+  parseAuthoritiesFromHeader,
+  upsertAuthorityInHeader,
+  type AuthorityEntry,
+  type AuthorityKind,
+} from "./teiAuthorityUtils";
 import { createValidationPlugin, validationPluginKey } from "./validationPlugin";
 import { useTeiValidation } from "./useTeiValidation";
 import { useTeiSchemas } from "./useTeiSchemas";
 import { getSelectionSnapshot, type SelectionSnapshot } from "./selectionUtils";
+import { countEntityRefsInDoc, renameEntityRefsInDoc } from "./teiCommands";
 import { TeiToolbar, type EditorTab, type WrapWidth } from "./TeiToolbar";
 import { TeiAttributeInspector } from "./TeiAttributeInspector";
 import { TeiHeaderEditor } from "./TeiHeaderEditor";
+import { TeiAuthorityManager } from "./TeiAuthorityManager";
 import { TeiSchemaBar } from "./TeiSchemaBar";
 import { openTeiFile, saveTeiFile, type TeiFileHandle } from "./fileUtils";
 
@@ -108,9 +118,21 @@ export function TeiEditor({
     isError?: boolean;
   } | null>(null);
   const [snapshot, setSnapshot] = useState<SelectionSnapshot | null>(null);
+  const [entityRefCounts, setEntityRefCounts] = useState<Record<string, number>>(
+    () => countEntityRefsInDoc(initialDoc)
+  );
   const [wrapWidth, setWrapWidth] = useState<WrapWidth>("120");
   const [showTagLabels, setShowTagLabels] = useState(true);
   const [activeTab, setActiveTab] = useState<EditorTab>("manuscript");
+
+  const authorities = useMemo(
+    () => parseAuthoritiesFromHeader(headerXml),
+    [headerXml]
+  );
+  const entityCount =
+    authorities.persons.length +
+    authorities.places.length +
+    authorities.orgs.length;
 
   const isDirty = xmlOutput !== lastSavedXml;
   const {
@@ -142,6 +164,44 @@ export function TeiEditor({
       onXmlChangeRef.current?.(serialized);
     },
     [initialDoc]
+  );
+
+  const handleUpsertAuthority = useCallback(
+    (
+      entry: AuthorityEntry,
+      options?: { previousId?: string; updateManuscriptRefs?: boolean }
+    ) => {
+      const nextHeader = upsertAuthorityInHeader(
+        headerXmlRef.current,
+        entry,
+        options?.previousId
+      );
+      handleHeaderXmlChange(nextHeader);
+
+      if (
+        options?.previousId &&
+        options.updateManuscriptRefs &&
+        options.previousId !== entry.id &&
+        viewRef.current
+      ) {
+        const markName = AUTHORITY_KIND_MAP[entry.kind].markName;
+        renameEntityRefsInDoc(
+          viewRef.current,
+          markName,
+          options.previousId,
+          entry.id
+        );
+      }
+    },
+    [handleHeaderXmlChange]
+  );
+
+  const handleDeleteAuthority = useCallback(
+    (kind: AuthorityKind, id: string) => {
+      const nextHeader = deleteAuthorityFromHeader(headerXmlRef.current, kind, id);
+      handleHeaderXmlChange(nextHeader);
+    },
+    [handleHeaderXmlChange]
   );
 
   const handleSave = useCallback(
@@ -329,6 +389,7 @@ export function TeiEditor({
               headerXmlRef.current
             );
             setXmlOutput(serialized);
+            setEntityRefCounts(countEntityRefsInDoc(nextState.doc));
             onXmlChangeRef.current?.(serialized);
           }
         },
@@ -337,6 +398,7 @@ export function TeiEditor({
       viewRef.current = view;
       setEditorView(view);
       setSnapshot(getSelectionSnapshot(state));
+      setEntityRefCounts(countEntityRefsInDoc(state.doc));
       setXmlOutput(serializeTeiXml(state.doc, headerXmlRef.current));
 
       return () => {
@@ -367,6 +429,7 @@ export function TeiEditor({
         snapshot={snapshot}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        entityCount={entityCount}
         wrapWidth={wrapWidth}
         onWrapWidthChange={setWrapWidth}
         showTagLabels={showTagLabels}
@@ -445,8 +508,23 @@ export function TeiEditor({
           ref={editorHostRef}
           className={`tei-editor-canvas ${wrapClass} ${showTagLabels ? "tei-show-labels" : ""}`}
         />
-        <TeiAttributeInspector view={editorView} snapshot={snapshot} />
+        <TeiAttributeInspector
+          view={editorView}
+          snapshot={snapshot}
+          authorities={authorities}
+          onQuickAddAuthority={(entry) => handleUpsertAuthority(entry)}
+        />
       </div>
+
+      {/* Entity Authorities Workspace (<listPerson>, <listPlace>, <listOrg>) */}
+      {activeTab === "entities" && (
+        <TeiAuthorityManager
+          authorities={authorities}
+          refCounts={entityRefCounts}
+          onUpsertAuthority={handleUpsertAuthority}
+          onDeleteAuthority={handleDeleteAuthority}
+        />
+      )}
 
       {/* Header Metadata Workspace (<teiHeader>) */}
       {activeTab === "header" && (

@@ -15,6 +15,7 @@ export interface ActiveMarkInfo {
   attrs: Record<string, string>;
   from: number;
   to: number;
+  text: string;
 }
 
 export interface ActiveNodeInfo {
@@ -119,6 +120,7 @@ function getActiveMarkInfo(
       attrs: normalizeAttrs(mark.attrs),
       from: range.from,
       to: range.to,
+      text: range.from < range.to ? state.doc.textBetween(range.from, range.to, " ").trim() : "",
     };
   }
 
@@ -143,6 +145,7 @@ function getActiveMarkInfo(
     attrs: normalizeAttrs((foundMark as Mark).attrs),
     from,
     to,
+    text: from < to ? state.doc.textBetween(from, to, " ").trim() : "",
   };
 }
 
