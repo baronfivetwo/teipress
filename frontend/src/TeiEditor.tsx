@@ -37,6 +37,7 @@ import { openTeiFile, saveTeiFile, type TeiFileHandle } from "./fileUtils";
 interface TeiEditorProps {
   initialXml?: string;
   onXmlChange?: (xml: string) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 function createFallbackDoc() {
@@ -65,6 +66,7 @@ function createFallbackDoc() {
 export function TeiEditor({
   initialXml = INITIAL_TEI_XML,
   onXmlChange,
+  onDirtyChange,
 }: TeiEditorProps) {
   const viewRef = useRef<EditorView | null>(null);
   const fileHandleRef = useRef<TeiFileHandle | null>(null);
@@ -135,6 +137,10 @@ export function TeiEditor({
     authorities.orgs.length;
 
   const isDirty = xmlOutput !== lastSavedXml;
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
   const {
     schemas,
     selectedSchemaId,
