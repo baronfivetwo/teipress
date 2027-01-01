@@ -1,6 +1,7 @@
 import {
   isTauriDesktop,
   tauriOpenTeiFile,
+  tauriPickImportDocument,
   tauriSaveExportFile,
   tauriSaveTeiFileAs,
   tauriWriteTeiFile,
@@ -25,10 +26,12 @@ interface FilePickerAcceptType {
 
 interface WindowWithFilePickers extends Window {
   showSaveFilePicker?: (options?: {
+    id?: string;
     suggestedName?: string;
     types?: FilePickerAcceptType[];
   }) => Promise<TeiFileHandle>;
   showOpenFilePicker?: (options?: {
+    id?: string;
     multiple?: boolean;
     types?: FilePickerAcceptType[];
   }) => Promise<TeiFileHandle[]>;
@@ -39,6 +42,21 @@ const TEI_FILE_TYPES: FilePickerAcceptType[] = [
     description: "TEI XML Document",
     accept: {
       "application/xml": [".xml", ".tei.xml"],
+    },
+  },
+];
+
+const IMPORT_FILE_TYPES: FilePickerAcceptType[] = [
+  {
+    description: "Supported Import Documents",
+    accept: {
+      "text/plain": [".txt"],
+      "text/markdown": [".md", ".markdown"],
+      "application/xml": [".xml"],
+      "application/zip": [".zip"],
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
+        ".docx",
+      ],
     },
   },
 ];
@@ -125,6 +143,7 @@ export async function saveTeiFile({
         !forceSaveAs && existingHandle?.createWritable
           ? existingHandle
           : await pickerWindow.showSaveFilePicker({
+              id: "teipress-files",
               suggestedName: ensureXmlExtension(fileName),
               types: TEI_FILE_TYPES,
             });
@@ -190,6 +209,7 @@ export async function openTeiFile(): Promise<OpenTeiFileResult> {
   if (typeof pickerWindow.showOpenFilePicker === "function") {
     try {
       const [handle] = await pickerWindow.showOpenFilePicker({
+        id: "teipress-files",
         multiple: false,
         types: TEI_FILE_TYPES,
       });
@@ -283,4 +303,87 @@ export function arrayBufferToBase64(buffer: ArrayBuffer): string {
     binary += String.fromCharCode(...chunk);
   }
   return btoa(binary);
+}
+
+export interface PickedImportPayload {
+  fileName: string;
+  content?: string;
+  base64Content?: string;
+  cancelled: boolean;
+}
+
+async function fileToImportPayload(file: File): Promise<PickedImportPayload> {
+  const lower = file.name.toLowerCase();
+  if (lower.endsWith(".docx") || lower.endsWith(".zip")) {
+    const buf = await file.arrayBuffer();
+    return {
+      fileName: file.name,
+      base64Content: arrayBufferToBase64(buf),
+      cancelled: false,
+    };
+  }
+  return {
+    fileName: file.name,
+    content: await file.text(),
+    cancelled: false,
+  };
+}
+
+export async function pickImportDocument(): Promise<PickedImportPayload> {
+  if (isTauriDesktop()) {
+    const picked = await tauriPickImportDocument();
+    if (!picked) {
+      return { fileName: "", cancelled: true };
+    }
+    return {
+      fileName: picked.fileName,
+      content: picked.content ?? undefined,
+      base64Content: picked.base64Content ?? undefined,
+      cancelled: false,
+    };
+  }
+
+  const pickerWindow = window as WindowWithFilePickers;
+  if (typeof pickerWindow.showOpenFilePicker === "function") {
+    try {
+      const [handle] = await pickerWindow.showOpenFilePicker({
+        id: "teipress-files",
+        multiple: false,
+        types: IMPORT_FILE_TYPES,
+      });
+      const file = await handle.getFile!();
+      return fileToImportPayload(file);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        return { fileName: "", cancelled: true };
+      }
+      throw err;
+    }
+  }
+
+  return new Promise<PickedImportPayload>((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept =
+      ".txt,.md,.markdown,.docx,.xml,.zip,text/plain,text/markdown,application/xml,text/xml,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) {
+        resolve({ fileName: "", cancelled: true });
+        return;
+      }
+      try {
+        resolve(await fileToImportPayload(file));
+      } catch (err) {
+        reject(err);
+      }
+    });
+
+    input.addEventListener("cancel", () => {
+      resolve({ fileName: "", cancelled: true });
+    });
+
+    input.click();
+  });
 }

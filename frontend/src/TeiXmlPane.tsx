@@ -1,5 +1,9 @@
-import { useMemo, useState } from "react";
-import { tokenizeXmlLine } from "./xmlHighlightUtils";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  tokenizeXmlLine,
+  type XmlColRange,
+  type XmlSelectionSync,
+} from "./xmlHighlightUtils";
 
 export type XmlPaneLayout = "bottom" | "side";
 
@@ -7,6 +11,7 @@ interface TeiXmlPaneProps {
   xml: string;
   wrapClass: string;
   errorLines: Set<number>;
+  selectionSync?: XmlSelectionSync;
   collapsed: boolean;
   layout: XmlPaneLayout;
   isEditing: boolean;
@@ -82,10 +87,48 @@ function XmlEditArea({
   );
 }
 
+function renderHighlightedTokens(
+  line: string,
+  highlight?: XmlColRange
+) {
+  const tokens = tokenizeXmlLine(line);
+  if (tokens.length === 0) return " ";
+
+  let col = 1;
+  return tokens.map((tok, tIdx) => {
+    const tokStart = col;
+    const tokEnd = col + tok.text.length;
+    col = tokEnd;
+
+    if (!highlight || tokEnd <= highlight.startCol || tokStart >= highlight.endCol) {
+      return (
+        <span key={tIdx} className={`tei-xml-tok-${tok.type}`}>
+          {tok.text}
+        </span>
+      );
+    }
+
+    const relStart = Math.max(0, highlight.startCol - tokStart);
+    const relEnd = Math.min(tok.text.length, highlight.endCol - tokStart);
+    const before = tok.text.slice(0, relStart);
+    const middle = tok.text.slice(relStart, relEnd);
+    const after = tok.text.slice(relEnd);
+
+    return (
+      <span key={tIdx} className={`tei-xml-tok-${tok.type}`}>
+        {before}
+        <mark className="tei-xml-sync-mark">{middle}</mark>
+        {after}
+      </span>
+    );
+  });
+}
+
 export function TeiXmlPane({
   xml,
   wrapClass,
   errorLines,
+  selectionSync,
   collapsed,
   layout,
   isEditing,
@@ -97,8 +140,29 @@ export function TeiXmlPane({
   onLineClick,
 }: TeiXmlPaneProps) {
   const [copied, setCopied] = useState(false);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const lineRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   const lines = useMemo(() => xml.split("\n"), [xml]);
+  const activeLine = selectionSync?.activeLine ?? null;
+
+  useEffect(() => {
+    if (collapsed || isEditing || activeLine === null) return;
+    const container = previewRef.current;
+    const lineEl = lineRefs.current.get(activeLine);
+    if (!container || !lineEl) return;
+
+    const lineTop = lineEl.offsetTop;
+    const lineBottom = lineTop + lineEl.offsetHeight;
+    const viewTop = container.scrollTop;
+    const viewBottom = viewTop + container.clientHeight;
+
+    if (lineTop < viewTop + 12) {
+      container.scrollTop = Math.max(0, lineTop - 24);
+    } else if (lineBottom > viewBottom - 12) {
+      container.scrollTop = lineBottom - container.clientHeight + 24;
+    }
+  }, [activeLine, collapsed, isEditing]);
 
   const handleCopy = async () => {
     try {
@@ -180,32 +244,32 @@ export function TeiXmlPane({
       )}
 
       {!collapsed && !isEditing && (
-        <div className={`tei-xml-preview ${wrapClass}`}>
+        <div ref={previewRef} className={`tei-xml-preview ${wrapClass}`}>
           <code className="tei-xml-code">
             {lines.map((line, idx) => {
               const lineNumber = idx + 1;
               const isErr = errorLines.has(lineNumber);
-              const tokens = tokenizeXmlLine(line);
+              const highlight = selectionSync?.rangesByLine[lineNumber];
+              const isSelected = Boolean(highlight);
+              const isActive = !isSelected && activeLine === lineNumber;
               return (
                 <div
                   key={lineNumber}
-                  className={`tei-xml-line ${isErr ? "is-error-line" : ""}`}
+                  ref={(el) => {
+                    if (el) {
+                      lineRefs.current.set(lineNumber, el);
+                    } else {
+                      lineRefs.current.delete(lineNumber);
+                    }
+                  }}
+                  className={`tei-xml-line ${isErr ? "is-error-line" : ""} ${isSelected ? "is-selected-line" : ""} ${isActive ? "is-active-line" : ""}`}
                   onClick={() => onLineClick?.(lineNumber)}
                 >
                   <span className="tei-xml-gutter" aria-hidden="true">
                     {isErr ? `⚠ ${lineNumber}` : lineNumber}
                   </span>
                   <span className="tei-xml-line-content">
-                    {tokens.length === 0
-                      ? " "
-                      : tokens.map((tok, tIdx) => (
-                          <span
-                            key={tIdx}
-                            className={`tei-xml-tok-${tok.type}`}
-                          >
-                            {tok.text}
-                          </span>
-                        ))}
+                    {renderHighlightedTokens(line, highlight)}
                   </span>
                 </div>
               );

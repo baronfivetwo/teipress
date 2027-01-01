@@ -110,7 +110,7 @@ export function TeiToolbar({
             type="button"
             className="tei-file-btn"
             onClick={onImport}
-            title="Import Plain Text (.txt), Markdown (.md), or Word (.docx) into TEI"
+            title="Import Plain Text (.txt), Markdown (.md), Word (.docx), ALTO/PAGE XML (.xml), or eScriptorium/Transkribus ZIP (.zip)"
           >
             Import…
           </button>

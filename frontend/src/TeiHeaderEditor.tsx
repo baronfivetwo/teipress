@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { confirmAction } from "./tauriBridge";
 import {
   DEFAULT_TEI_HEADER_XML,
   parseHeaderMetadata,
@@ -33,10 +34,11 @@ export function TeiHeaderEditor({
     }
   };
 
-  const handleResetHeader = () => {
+  const handleResetHeader = async () => {
     if (
-      window.confirm(
-        "Reset <teiHeader> to the default blank TEI metadata template?"
+      await confirmAction(
+        "Reset <teiHeader> to the default blank TEI metadata template?",
+        "Reset Metadata"
       )
     ) {
       onHeaderXmlChange(DEFAULT_TEI_HEADER_XML);

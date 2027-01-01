@@ -267,11 +267,11 @@ export function TeiCommandPalette({
       },
       {
         id: "doc-import",
-        label: "Import Text / Markdown / DOCX…",
+        label: "Import Document / ALTO / PAGE / ZIP…",
         group: "Workspace",
         description:
-          "Convert a .txt, .md, or .docx document into a TEI P5 manuscript",
-        keywords: "import docx word markdown txt convert",
+          "Convert .txt, .md, .docx, ALTO/PAGE XML, or eScriptorium/Transkribus .zip into TEI P5",
+        keywords: "import docx word markdown txt alto page xml zip escriptorium transkribus convert",
         run: onImportDocument,
       },
       {

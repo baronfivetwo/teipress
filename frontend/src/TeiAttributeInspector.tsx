@@ -35,6 +35,7 @@ interface TeiAttributeInspectorProps {
   snapshot: SelectionSnapshot | null;
   authorities: AuthorityCollection;
   onQuickAddAuthority: (entry: AuthorityEntry) => void;
+  layout?: "sidebar" | "docked";
 }
 
 const CUSTOM_SENTINEL = "__custom__";
@@ -258,6 +259,7 @@ export function TeiAttributeInspector({
   snapshot,
   authorities,
   onQuickAddAuthority,
+  layout = "sidebar",
 }: TeiAttributeInspectorProps) {
   if (!view || !snapshot) return null;
 
@@ -287,7 +289,10 @@ export function TeiAttributeInspector({
   }
 
   return (
-    <aside className="tei-inspector" aria-label="TEI Tag Inspector">
+    <aside
+      className={`tei-inspector ${layout === "docked" ? "is-docked" : ""}`}
+      aria-label="TEI Tag Inspector"
+    >
       <div className="tei-inspector-title">Tag Inspector</div>
 
       {/* Selected Dual-Reading <choice> */}
