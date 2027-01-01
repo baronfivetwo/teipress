@@ -790,23 +790,76 @@ export function parseTeiXml(xmlString: string): Node {
   ])!;
 }
 
+export interface XmlSourceLocation {
+  line: number;
+  endLine: number;
+  col: number;
+  endCol: number;
+  tagName: string;
+  kind: "block" | "inline-node" | "mark";
+  from: number;
+  to: number;
+}
+
+export interface SerializedTeiResult {
+  xml: string;
+  locations: XmlSourceLocation[];
+  headerStartLine: number;
+  headerEndLine: number;
+}
+
+interface SerializerState {
+  line: number;
+  locations: XmlSourceLocation[];
+}
+
+export function serializeTeiXmlWithLineMap(
+  doc: Node,
+  headerXml: string = DEFAULT_TEI_HEADER_XML
+): SerializedTeiResult {
+  const indentedHeader = indentXmlBlock(headerXml, 1);
+  const headerStartLine = 2;
+  const headerLineCount = indentedHeader.split("\n").length;
+  const headerEndLine = headerStartLine + headerLineCount - 1;
+
+  const state: SerializerState = {
+    line: headerEndLine + 1,
+    locations: [],
+  };
+
+  const indentedText = serializeNode(doc, 1, 0, state).trimEnd();
+  const xml = `<TEI xmlns="${TEI_NS}">\n${indentedHeader}\n${indentedText}\n</TEI>`;
+
+  return {
+    xml,
+    locations: state.locations,
+    headerStartLine,
+    headerEndLine,
+  };
+}
+
 export function serializeTeiXml(
   doc: Node,
   headerXml: string = DEFAULT_TEI_HEADER_XML
 ): string {
-  const indentedHeader = indentXmlBlock(headerXml, 1);
-  const indentedText = serializeNode(doc, 1).trimEnd();
-  return `<TEI xmlns="${TEI_NS}">\n${indentedHeader}\n${indentedText}\n</TEI>`;
+  return serializeTeiXmlWithLineMap(doc, headerXml).xml;
 }
 
-function serializeNode(node: Node, depth: number): string {
+function serializeNode(
+  node: Node,
+  depth: number,
+  pos: number,
+  state: SerializerState
+): string {
   const indent = "  ".repeat(depth);
 
-  // Root wrapper `doc` delegates directly to its child (<text>) at the given depth
+  // Root wrapper `doc` delegates directly to its child (<text>) at pos 0
   if (node.type.name === "doc") {
     let out = "";
+    let childPos = 0;
     node.forEach((child) => {
-      out += serializeNode(child, depth);
+      out += serializeNode(child, depth, childPos, state);
+      childPos += child.nodeSize;
     });
     return out;
   }
@@ -824,22 +877,79 @@ function serializeNode(node: Node, depth: number): string {
 
   // Empty leaf nodes (e.g., <pb/>, <lb/>, <gap/>)
   if (node.isLeaf && !node.isTextblock) {
-    return `${indent}<${tagName}${attrs}/>\n`;
+    const line = state.line;
+    const snippet = `<${tagName}${attrs}/>`;
+    const col = indent.length + 1;
+    state.locations.push({
+      line,
+      endLine: line,
+      col,
+      endCol: col + snippet.length,
+      tagName,
+      kind: "inline-node",
+      from: pos,
+      to: pos + node.nodeSize,
+    });
+    state.line += 1;
+    return `${indent}${snippet}\n`;
   }
 
   // Textblocks (<head>, <p>, <quote>, <l>, <item>, <cell>, <speaker>): inline children
   if (node.isTextblock) {
-    const inlineContent = serializeInlineChildren(node);
-    return `${indent}<${tagName}${attrs}>${inlineContent}</${tagName}>\n`;
+    const line = state.line;
+    const openTag = `<${tagName}${attrs}>`;
+    const closeTag = `</${tagName}>`;
+    const col = indent.length + 1;
+    const inlineStartCol = col + openTag.length;
+    const inlineContent = serializeInlineChildren(
+      node,
+      pos + 1,
+      line,
+      inlineStartCol,
+      state
+    );
+    state.locations.push({
+      line,
+      endLine: line,
+      col,
+      endCol: inlineStartCol + inlineContent.length + closeTag.length,
+      tagName,
+      kind: "block",
+      from: pos,
+      to: pos + node.nodeSize,
+    });
+    state.line += 1;
+    return `${indent}${openTag}${inlineContent}${closeTag}\n`;
   }
 
   // Structural block containers (<text>, <body>, <div>, <lg>, <list>, <table>, <row>, <sp>)
+  const startLine = state.line;
+  const openTag = `<${tagName}${attrs}>`;
+  const col = indent.length + 1;
+  state.line += 1;
+
   let blockChildren = "";
+  let childPos = pos + 1;
   node.forEach((child) => {
-    blockChildren += serializeNode(child, depth + 1);
+    blockChildren += serializeNode(child, depth + 1, childPos, state);
+    childPos += child.nodeSize;
   });
 
-  return `${indent}<${tagName}${attrs}>\n${blockChildren}${indent}</${tagName}>\n`;
+  const endLine = state.line;
+  state.line += 1;
+
+  state.locations.push({
+    line: startLine,
+    endLine,
+    col,
+    endCol: col + openTag.length,
+    tagName,
+    kind: "block",
+    from: pos,
+    to: pos + node.nodeSize,
+  });
+
+  return `${indent}${openTag}\n${blockChildren}${indent}</${tagName}>\n`;
 }
 
 function serializeChoiceNode(node: Node): string {
@@ -855,11 +965,21 @@ function serializeChoiceNode(node: Node): string {
 
 /**
  * Serializes inline children of a textblock while keeping adjacent text nodes
- * that share marks wrapped inside a single properly nested XML element.
+ * that share marks wrapped inside a single properly nested XML element,
+ * recording exact line/column source locations for marks and inline atom nodes.
  */
-function serializeInlineChildren(parent: Node): string {
+function serializeInlineChildren(
+  parent: Node,
+  contentStartPos: number,
+  line: number,
+  startCol: number,
+  state: SerializerState
+): string {
   let out = "";
   let activeMarks: readonly Mark[] = [];
+  const openMarkStack: { tagName: string; openCol: number; openFrom: number }[] =
+    [];
+  let childPos = contentStartPos;
 
   parent.forEach((child) => {
     const targetMarks = child.marks;
@@ -874,12 +994,32 @@ function serializeInlineChildren(parent: Node): string {
     }
 
     for (let i = activeMarks.length - 1; i >= keep; i--) {
-      out += `</${activeMarks[i].type.name}>`;
+      const closingTag = `</${activeMarks[i].type.name}>`;
+      out += closingTag;
+      const popped = openMarkStack.pop();
+      if (popped) {
+        state.locations.push({
+          line,
+          endLine: line,
+          col: popped.openCol,
+          endCol: startCol + out.length,
+          tagName: popped.tagName,
+          kind: "mark",
+          from: popped.openFrom,
+          to: childPos,
+        });
+      }
     }
 
     for (let i = keep; i < targetMarks.length; i++) {
       const mark = targetMarks[i];
+      const openCol = startCol + out.length;
       out += `<${mark.type.name}${formatAttrs(mark.attrs)}>`;
+      openMarkStack.push({
+        tagName: mark.type.name,
+        openCol,
+        openFrom: childPos,
+      });
     }
 
     activeMarks = targetMarks;
@@ -887,14 +1027,53 @@ function serializeInlineChildren(parent: Node): string {
     if (child.isText) {
       out += escapeXml(child.text ?? "");
     } else if (child.type.name === "choice") {
-      out += serializeChoiceNode(child);
+      const col = startCol + out.length;
+      const snippet = serializeChoiceNode(child);
+      out += snippet;
+      state.locations.push({
+        line,
+        endLine: line,
+        col,
+        endCol: col + snippet.length,
+        tagName: "choice",
+        kind: "inline-node",
+        from: childPos,
+        to: childPos + child.nodeSize,
+      });
     } else if (child.isLeaf) {
-      out += `<${child.type.name}${formatAttrs(child.attrs)}/>`;
+      const col = startCol + out.length;
+      const snippet = `<${child.type.name}${formatAttrs(child.attrs)}/>`;
+      out += snippet;
+      state.locations.push({
+        line,
+        endLine: line,
+        col,
+        endCol: col + snippet.length,
+        tagName: child.type.name,
+        kind: "inline-node",
+        from: childPos,
+        to: childPos + child.nodeSize,
+      });
     }
+
+    childPos += child.nodeSize;
   });
 
   for (let i = activeMarks.length - 1; i >= 0; i--) {
     out += `</${activeMarks[i].type.name}>`;
+    const popped = openMarkStack.pop();
+    if (popped) {
+      state.locations.push({
+        line,
+        endLine: line,
+        col: popped.openCol,
+        endCol: startCol + out.length,
+        tagName: popped.tagName,
+        kind: "mark",
+        from: popped.openFrom,
+        to: childPos,
+      });
+    }
   }
 
   return out;
