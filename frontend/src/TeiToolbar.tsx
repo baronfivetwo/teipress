@@ -36,6 +36,8 @@ interface TeiToolbarProps {
   onToggleOutline: () => void;
   showFacsimile: boolean;
   onToggleFacsimile: () => void;
+  showCharKeyboard: boolean;
+  onToggleCharKeyboard: () => void;
   onOpenPalette: () => void;
   fileName: string;
   isDirty: boolean;
@@ -61,6 +63,8 @@ export function TeiToolbar({
   onToggleOutline,
   showFacsimile,
   onToggleFacsimile,
+  showCharKeyboard,
+  onToggleCharKeyboard,
   onOpenPalette,
   fileName,
   isDirty,
@@ -262,6 +266,18 @@ export function TeiToolbar({
             title="Toggle Side-by-Side Facsimile Manuscript Viewer (<pb facs='…'/>)"
           >
             Facsimile
+          </button>
+          <button
+            type="button"
+            className={`tei-tag-btn ${showCharKeyboard ? "is-active" : ""}`}
+            aria-pressed={showCharKeyboard}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              onToggleCharKeyboard();
+            }}
+            title="Toggle Special-Character Virtual Keyboard (Ctrl/Cmd+.)"
+          >
+            Ω Chars
           </button>
           <button
             type="button"
