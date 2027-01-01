@@ -4,20 +4,34 @@
 
 It lets editors compose and annotate manuscripts in a clean, word-processor-style canvas while generating properly nested, schema-validated TEI P5 XML in real time.
 
+![TeiPress desktop interface](Screenshot.png)
+
 ---
 
 ## Features
 
-- **Structured TEI Editing (ProseMirror)**
+- **Full `<TEI>` & `<teiHeader>` Support**: Lossless `<teiHeader>` round-tripping on Open/Save plus a **Header Metadata** tab (`<titleStmt>`, `<author>`, `<editor>`, `<publicationStmt>`, `<sourceDesc>`, and a Raw XML mode that preserves untouched header sections).
+- **Entity / Authority Manager (`<listPerson>`, `<listPlace>`, `<listOrg>`)**: Dedicated **Entities** tab with searchable `@ref` / `@who` autocomplete in the Tag Inspector, one-click Quick-Add, live reference counts, and manuscript-wide `xml:id` renaming.
+- **Structured & Scholarly TEI Editing (ProseMirror)**
   - **Entities**: `<persName @ref>`, `<placeName @ref>`, `<orgName @ref>`, `<date @when>`
-  - **Inline & Editorial**: `<hi @rend>`, `<emph>`, `<foreign @xml:lang>`, `<term @ref @type>`, `<note @place @type>`
-  - **Milestones**: `<lb/ @n>`, `<pb/ @n @facs>`
-  - **Structure**: `<p>`, `<head>`, `<quote>`, `<lg @type>` / `<l>`, nested `<div @type>` (with curated TEI type dropdowns and custom values)
-- **Live TEI P5 Validation**: Debounced validation against `tei_all.rng` via Spring Boot + Jing (`POST /api/validate`), with inline error highlighting and status reporting.
-- **Context-Aware Tag Inspector & Breadcrumb**: Click any tagged span, milestone, or breadcrumb element to inspect/edit attributes or remove tags cleanly without re-selecting text.
-- **Word-Processor File Workflows**: Open, Save, Save As, and Close TEI `.xml` files using the browser File System Access API (with automatic download/upload fallback on unsupported browsers) and unsaved-changes protection.
-- **Academic Typography & Themes**: Typeset with *Source Serif 4*, *Inter*, and *JetBrains Mono* in **Dark Academic Study (Archival Espresso)** dark mode and **Classical Folio** light mode (`Auto` / `Light` / `Dark`), plus selectable word-wrap widths (`80ch`, `100ch`, `120ch`, `150ch`, `Full`).
-- **Self-Contained Desktop App (Tauri v2)**: Opens in its own native desktop window (OS WebView — WebKitGTK on Linux, WebView2 on Windows, WKWebView on macOS) with native Open/Save dialogs and an embedded Spring Boot + trimmed Java 21 runtime that launches and shuts down automatically with the window.
+  - **Inline**: `<hi @rend>`, `<emph>`, `<foreign @xml:lang>`, `<term @ref @type>`, `<note @place @type>`, inline `<quote @source @type>`
+  - **Editorial & Textual Criticism**: `<add @place>`, `<del @rend>`, `<unclear @reason @cert>`, `<gap/ @reason @quantity @unit>`, and dual-reading `<choice>` pairs (`<sic>`/`<corr>`, `<orig>`/`<reg>`, `<abbr>`/`<expan>`) with Tag Inspector editing & unwrap
+  - **Milestones**: `<lb/ @n>` (with visual line breaks everywhere), `<pb/ @n @facs>`
+  - **Structure**: `<p>`, `<head>`, block `<quote>`, `<lg @type>` / `<l>`, `<list @type>` / `<item>`, `<table>` / `<row @role>` / `<cell>` (row/column editing & header-row toggle), dramatic `<sp @who>` / `<speaker>`, and nested `<div @type>`
+- **Hybrid RelaxNG Schema Validation & Jump-to-Error**: Offline bundled `tei_all.rng`, on-demand official TEI P5 schemas (`TEI Lite`, `TEI Bare`, `TEI SimplePrint`, `TEI Drama`, `TEI Manuscript Description`, etc., cached locally), and custom `.rng` / `.rnc` uploads via Spring Boot + Jing — with exact line/column underlining and click-to-jump error navigation.
+- **Editing Speed & Ergonomics**:
+  - **Quick-Tag Command Palette (`Ctrl/Cmd+K` or `Ctrl/Cmd+Shift+P`)** to search and apply any TEI tag or workspace action from the keyboard
+  - **Document Outline Navigator** sidebar for jumping across `<div>` sections and `<head>` titles
+  - **Syntax-Highlighted, Collapsible, Resizable Side-by-Side & Editable XML Pane** with line numbers, error markers, and two-way **Apply XML** editing
+  - **Auto-Save Draft Recovery** snapshots with one-click restore after unexpected reloads
+- **Digital Humanities Power Features**:
+  - **Side-by-Side Facsimile Viewer (`<pb facs="…"/>`)**: View local manuscript page scans, direct image URLs, or **IIIF Presentation v2/v3 manifests** with zoom/rotate controls and `<pb/>` page-break linking
+  - **Import & Export Pipelines**: Import Plain Text (`.txt`), Markdown (`.md`), and Word (`.docx`) into valid TEI P5; export/preview typeset **Reading View HTML (with Print/PDF CSS)**, **Markdown (`.md`)**, and **LaTeX (`.tex`)**
+  - **Live Document & Tag Statistics**: Real-time word/character/reading-time counts, structural counts, entity coverage, and per-tag annotation breakdown
+- **Accessible Academic UI & Offline Desktop Polish**:
+  - Color-blind-friendly Okabe–Ito semantic palette, distinct non-color border/strikethrough/dashed patterns, and toggleable inline **Tag labels**
+  - **Self-hosted offline fonts** (*Source Serif 4*, *Inter*, and *JetBrains Mono*) in **Dark Academic Study (Archival Espresso)** and **Classical Folio** light mode (`Auto` / `Light` / `Dark`) with a fixed `120ch` reading measure
+  - **Self-Contained Desktop App (Tauri v2)**: Native OS WebView (WebKitGTK / WebView2 / WKWebView), native Open/Save/Export dialogs, embedded `jlink` Java 21 + Spring Boot backend, and clean **`Quit` (`Ctrl/Cmd+Q`)** shutdown with unsaved-changes protection.
 
 ---
 
@@ -122,14 +136,16 @@ java -jar target/teipress.jar -Dtei.browser.auto-open=true
 
 | Shortcut | Action |
 | :--- | :--- |
+| `Ctrl/Cmd + K` / `Ctrl/Cmd + Shift + P` | Open Quick-Tag Command Palette |
 | `Ctrl/Cmd + O` | Open TEI XML file |
 | `Ctrl/Cmd + S` | Save current TEI XML file |
 | `Ctrl/Cmd + Shift + S` | Save As… |
+| `Ctrl/Cmd + Q` | Quit TeiPress (desktop mode) |
 | `Ctrl/Cmd + Z` | Undo |
 | `Ctrl/Cmd + Y` / `Ctrl/Cmd + Shift + Z` | Redo |
 | `Ctrl/Cmd + I` | Toggle `<hi rend="italic">` |
 | `Ctrl/Cmd + B` | Toggle `<hi rend="bold">` |
-| `Shift + Enter` | Insert `<lb/>` line break milestone |
+| `Shift + Enter` *(or `Enter` in table `<cell>`)* | Insert `<lb/>` line break milestone |
 
 ---
 
@@ -137,33 +153,42 @@ java -jar target/teipress.jar -Dtei.browser.auto-open=true
 
 ```text
 .
-├── frontend/                       # React + TypeScript + ProseMirror UI
-│   ├── public/                     # App favicon & static assets
+├── frontend/                         # React + TypeScript + ProseMirror UI
+│   ├── public/                       # App favicon & static assets
 │   └── src/
-│       ├── TeiSchema.ts            # ProseMirror schema, XML parser & nested serializer
-│       ├── teiTagRegistry.ts       # Data-driven TEI tag & attribute definitions
-│       ├── TeiEditor.tsx           # Main editor, file workflows & validation integration
-│       ├── TeiToolbar.tsx          # File bar, breadcrumb & schema-aware tag palette
-│       ├── TeiAttributeInspector.tsx # Live attribute editor panel
-│       ├── tauriBridge.ts          # Tauri v2 desktop IPC & backend URL resolver
-│       └── fileUtils.ts            # Native Tauri file dialogs & browser fallback I/O
-├── src-tauri/                      # Tauri v2 Rust desktop shell
-│   ├── Cargo.toml                  # Rust dependencies (tauri v2 + dialog plugin)
-│   ├── tauri.conf.json             # Window, bundle, icons & embedded backend config
-│   ├── capabilities/default.json   # Tauri v2 window permissions
-│   └── src/lib.rs                  # Managed Spring Boot sidecar lifecycle & file I/O
+│       ├── TeiSchema.ts              # ProseMirror schema, XML parser, serializer & line map
+│       ├── teiTagRegistry.ts         # Data-driven TEI tag & attribute definitions
+│       ├── TeiEditor.tsx             # Main editor, file workflows, layout & draft recovery
+│       ├── TeiToolbar.tsx            # File bar, tabs, breadcrumb & tag palette
+│       ├── TeiAttributeInspector.tsx # Context-aware attribute editor & @ref/@who autocomplete
+│       ├── TeiHeaderEditor.tsx       # <teiHeader> Metadata form & raw XML editor
+│       ├── TeiAuthorityManager.tsx   # <listPerson>, <listPlace>, <listOrg> manager
+│       ├── TeiSchemaBar.tsx          # Hybrid bundled / official / custom RelaxNG selector
+│       ├── TeiOutlineSidebar.tsx     # Collapsible <div>/<head> document outline navigator
+│       ├── TeiCommandPalette.tsx     # Ctrl/Cmd+K quick-tag & workspace command palette
+│       ├── TeiXmlPane.tsx            # Syntax-highlighted, collapsible, editable XML pane
+│       ├── TeiFacsimilePane.tsx      # Side-by-side local image & IIIF facsimile viewer
+│       ├── TeiExportModal.tsx        # Reading View HTML / Print-PDF, Markdown & LaTeX export
+│       ├── TeiStatsModal.tsx         # Live document & per-tag annotation statistics
+│       ├── tauriBridge.ts            # Tauri v2 desktop IPC & backend URL resolver
+│       └── fileUtils.ts              # Native Tauri file dialogs & browser fallback I/O
+├── src-tauri/                        # Tauri v2 Rust desktop shell
+│   ├── Cargo.toml                    # Rust dependencies (tauri v2 + dialog plugin)
+│   ├── tauri.conf.json               # Window, bundle, icons & embedded backend config
+│   ├── capabilities/default.json     # Tauri v2 window permissions
+│   └── src/lib.rs                    # Managed Spring Boot sidecar lifecycle & native dialogs
 ├── packaging/
-│   ├── linux/teipress.png          # Linux desktop launcher icon (256x256 PNG)
-│   ├── windows/teipress.ico        # Windows installer & shortcut icon (multi-size ICO)
-│   └── macos/teipress.icns         # macOS app bundle icon (ICNS)
+│   ├── linux/teipress.png            # Linux desktop launcher icon (256x256 PNG)
+│   ├── windows/teipress.ico          # Windows installer & shortcut icon (multi-size ICO)
+│   └── macos/teipress.icns           # macOS app bundle icon (ICNS)
 ├── src/main/java/com/hds/teieditor/
-│   ├── TeiEditorApplication.java   # Entrypoint & desktop port fallback
-│   ├── config/BrowserLauncher.java # Auto-launch browser on startup
-│   ├── controller/                 # REST validation endpoint (/api/validate)
-│   └── service/                    # Jing RelaxNG schema validation service
+│   ├── TeiEditorApplication.java     # Entrypoint & desktop port fallback
+│   ├── config/BrowserLauncher.java   # Auto-launch browser fallback (JAR/jpackage mode)
+│   ├── controller/                   # REST endpoints (/api/validate, /api/schemas, /api/convert, /api/app)
+│   └── service/                      # Jing RelaxNG validator & TEI import/export/IIIF conversion
 ├── src/main/resources/schemas/
-│   └── tei_all.rng                 # TEI P5 RelaxNG schema
-└── pom.xml                         # Maven build, frontend bundling, jlink & jpackage profiles
+│   └── tei_all.rng                   # Bundled TEI P5 RelaxNG schema
+└── pom.xml                           # Maven build, frontend bundling & jlink/jpackage profiles
 ```
 
 ---
@@ -175,4 +200,4 @@ TeiPress is released under the **MIT License** — see `LICENSE` for details.
 ### Third-Party Notices
 - **TEI P5 Schema (`tei_all.rng`)**: TEI Consortium, dual-licensed under BSD-2-Clause / CC-BY.
 - **Jing RelaxNG Validator**: BSD-3-Clause.
-- **Bundled OpenJDK Runtime** (in `jpackage` distributions): GPLv2 with Classpath Exception.
+- **Bundled OpenJDK Runtime** (in desktop distributions): GPLv2 with Classpath Exception.
