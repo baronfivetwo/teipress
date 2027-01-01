@@ -100,4 +100,65 @@ class TeiValidationServiceTests {
         service.deleteSchema(rngInfo.id());
         assertThat(service.listSchemas()).noneMatch(s -> s.id().equals(rngInfo.id()));
     }
+
+    @Test
+    void validatesFullTeiWithAuthorityListsAgainstTeiAll(@TempDir Path tempDir) throws Exception {
+        TeiValidationService service = new TeiValidationService(tempDir.toString());
+        service.init();
+
+        String docWithAuthorities = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <TEI xmlns="http://www.tei-c.org/ns/1.0">
+              <teiHeader>
+                <fileDesc>
+                  <titleStmt>
+                    <title>Moby-Dick</title>
+                    <author>Herman Melville</author>
+                  </titleStmt>
+                  <publicationStmt>
+                    <p>Digital scholarly edition</p>
+                  </publicationStmt>
+                  <sourceDesc>
+                    <p>Born digital</p>
+                  </sourceDesc>
+                </fileDesc>
+                <profileDesc>
+                  <particDesc>
+                    <listPerson>
+                      <person xml:id="ishmael">
+                        <persName>Ishmael</persName>
+                        <note>Narrator</note>
+                      </person>
+                    </listPerson>
+                    <listOrg>
+                      <org xml:id="pequod-co">
+                        <orgName>Pequod Whaling Co.</orgName>
+                      </org>
+                    </listOrg>
+                  </particDesc>
+                  <settingDesc>
+                    <listPlace>
+                      <place xml:id="nantucket">
+                        <placeName>Nantucket</placeName>
+                        <note>Whaling port</note>
+                      </place>
+                    </listPlace>
+                  </settingDesc>
+                </profileDesc>
+              </teiHeader>
+              <text>
+                <body>
+                  <div type="chapter">
+                    <head>Chapter 1</head>
+                    <p>Call me <persName ref="#ishmael">Ishmael</persName> from <placeName ref="#nantucket">Nantucket</placeName> of <orgName ref="#pequod-co">Pequod Whaling Co.</orgName></p>
+                  </div>
+                </body>
+              </text>
+            </TEI>
+            """;
+
+        ValidationResponse response = service.validate(docWithAuthorities, "tei_all");
+        assertThat(response.valid()).isTrue();
+        assertThat(response.issues()).isEmpty();
+    }
 }

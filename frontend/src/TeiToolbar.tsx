@@ -18,13 +18,14 @@ import {
 } from "./teiCommands";
 
 export type WrapWidth = "80" | "100" | "120" | "150" | "off";
-export type EditorTab = "manuscript" | "header";
+export type EditorTab = "manuscript" | "entities" | "header";
 
 interface TeiToolbarProps {
   view: EditorView | null;
   snapshot: SelectionSnapshot | null;
   activeTab: EditorTab;
   onTabChange: (tab: EditorTab) => void;
+  entityCount: number;
   wrapWidth: WrapWidth;
   onWrapWidthChange: (width: WrapWidth) => void;
   showTagLabels: boolean;
@@ -43,6 +44,7 @@ export function TeiToolbar({
   snapshot,
   activeTab,
   onTabChange,
+  entityCount,
   wrapWidth,
   onWrapWidthChange,
   showTagLabels,
@@ -117,6 +119,15 @@ export function TeiToolbar({
             onClick={() => onTabChange("manuscript")}
           >
             Manuscript
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "entities"}
+            className={`tei-view-tab ${activeTab === "entities" ? "is-active" : ""}`}
+            onClick={() => onTabChange("entities")}
+          >
+            Entities{entityCount > 0 ? ` (${entityCount})` : ""}
           </button>
           <button
             type="button"

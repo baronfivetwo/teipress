@@ -915,6 +915,271 @@
   border-color: var(--tei-primary);
 }
 
+/* Entity Authority Manager (<listPerson>, <listPlace>, <listOrg>) */
+.tei-entity-search {
+  width: 240px;
+  max-width: 100%;
+}
+
+.tei-mono-input {
+  font-family: var(--font-mono);
+}
+
+.tei-entity-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tei-entity-tab {
+  border: 1px solid var(--tei-border);
+  background: var(--tei-surface-subtle);
+  color: var(--tei-text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.tei-entity-tab code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  color: var(--tei-breadcrumb-mark);
+}
+
+.tei-entity-tab:hover {
+  background: var(--tei-surface-hover);
+}
+
+.tei-entity-tab.is-active {
+  background: var(--tei-active-bg);
+  color: var(--tei-active-text);
+  border-color: var(--tei-primary);
+  font-weight: 700;
+}
+
+.tei-entity-tab.is-active code {
+  color: inherit;
+}
+
+.tei-entity-tab:focus-visible,
+.tei-ref-quickadd-btn:focus-visible,
+.tei-ref-option:focus-visible {
+  outline: 2px solid var(--tei-focus-ring);
+  outline-offset: 2px;
+}
+
+.tei-entity-form-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 1.2fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+
+@media (max-width: 900px) {
+  .tei-entity-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tei-entity-form-submit {
+  display: flex;
+  align-items: flex-end;
+}
+
+.tei-entity-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tei-entity-item {
+  background: var(--tei-surface-subtle);
+  border: 1px solid var(--tei-border-subtle);
+  border-radius: 6px;
+  padding: 10px 14px;
+}
+
+.tei-entity-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.tei-entity-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tei-entity-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tei-entity-name {
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: var(--tei-text);
+}
+
+.tei-entity-id {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--tei-border);
+  background: var(--tei-surface);
+  color: var(--tei-breadcrumb-mark);
+}
+
+.tei-entity-count {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--tei-surface-muted);
+  color: var(--tei-text-muted);
+}
+
+.tei-entity-note {
+  font-size: 0.82rem;
+  color: var(--tei-text-muted);
+}
+
+.tei-entity-item-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.tei-entity-edit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tei-entity-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  color: var(--tei-text-secondary);
+}
+
+.tei-entity-checkbox code {
+  font-family: var(--font-mono);
+  color: var(--tei-breadcrumb-mark);
+}
+
+/* Tag Inspector @ref Autocomplete & Quick-Add */
+.tei-ref-combobox {
+  position: relative;
+}
+
+.tei-ref-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 2px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--tei-surface);
+  border: 1px solid var(--tei-border-strong);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.tei-ref-option {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--tei-text);
+  padding: 5px 7px;
+  border-radius: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.tei-ref-option:hover,
+.tei-ref-option.is-selected {
+  background: var(--tei-surface-hover);
+}
+
+.tei-ref-option-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tei-ref-option-id {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--tei-breadcrumb-mark);
+  flex-shrink: 0;
+}
+
+.tei-ref-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 3px;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.tei-ref-status.is-resolved {
+  color: var(--tei-valid);
+}
+
+.tei-ref-status.is-unresolved {
+  color: var(--tei-invalid);
+}
+
+.tei-ref-status code {
+  font-family: var(--font-mono);
+}
+
+.tei-ref-quickadd-btn {
+  align-self: flex-start;
+  margin-top: 2px;
+  border: 1px solid var(--tei-border);
+  background: var(--tei-surface-subtle);
+  color: var(--tei-text);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tei-ref-quickadd-btn:hover {
+  background: var(--tei-surface-hover);
+  border-color: var(--tei-primary);
+}
+
 @media (max-width: 840px) {
   .tei-workspace-grid {
     grid-template-columns: 1fr;

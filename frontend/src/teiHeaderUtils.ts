@@ -32,7 +32,7 @@ export const DEFAULT_TEI_HEADER_XML = [
   "</teiHeader>",
 ].join("\n");
 
-function parseXmlDocument(xmlString: string): Document {
+export function parseXmlDocument(xmlString: string): Document {
   const xmlDoc = new globalThis.DOMParser().parseFromString(
     xmlString,
     "application/xml"
@@ -46,7 +46,7 @@ function parseXmlDocument(xmlString: string): Document {
   return xmlDoc;
 }
 
-function getDirectChildByLocalName(
+export function getDirectChildByLocalName(
   parent: Element | null,
   localName: string
 ): Element | null {
@@ -80,7 +80,7 @@ function escapeXmlAttr(str: string): string {
   return escapeXmlText(str).replace(/"/g, "&quot;");
 }
 
-function serializeXmlElement(
+export function serializeXmlElement(
   el: Element,
   depth: number,
   stripTeiXmlns = true
