@@ -32,7 +32,7 @@ import { useTeiValidation, type ValidationIssue } from "./useTeiValidation";
 import { useTeiSchemas } from "./useTeiSchemas";
 import { getSelectionSnapshot, type SelectionSnapshot } from "./selectionUtils";
 import { countEntityRefsInDoc, renameEntityRefsInDoc } from "./teiCommands";
-import { TeiToolbar, type EditorTab, type WrapWidth } from "./TeiToolbar";
+import { TeiToolbar, type EditorTab } from "./TeiToolbar";
 import { TeiAttributeInspector } from "./TeiAttributeInspector";
 import { TeiHeaderEditor } from "./TeiHeaderEditor";
 import { TeiAuthorityManager } from "./TeiAuthorityManager";
@@ -142,12 +142,17 @@ export function TeiEditor({
   const [outlineItems, setOutlineItems] = useState<OutlineItem[]>(() =>
     extractDocumentOutline(initialDoc)
   );
-  const [wrapWidth, setWrapWidth] = useState<WrapWidth>("120");
   const [showTagLabels, setShowTagLabels] = useState(true);
   const [showOutline, setShowOutline] = useState(true);
+  const [outlineBeforeSide, setOutlineBeforeSide] = useState<boolean | null>(
+    null
+  );
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [xmlCollapsed, setXmlCollapsed] = useState(false);
   const [xmlLayout, setXmlLayout] = useState<XmlPaneLayout>("bottom");
+  const [sideRailWidth, setSideRailWidth] = useState(460);
+  const [isResizingSplit, setIsResizingSplit] = useState(false);
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
   const [isEditingXml, setIsEditingXml] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [recoveryDraft, setRecoveryDraft] = useState<RecoveryDraft | null>(
@@ -468,6 +473,53 @@ export function TeiEditor({
     [handleJumpToIssue]
   );
 
+  const handleToggleXmlLayout = useCallback(() => {
+    setXmlLayout((prev) => {
+      const next: XmlPaneLayout = prev === "bottom" ? "side" : "bottom";
+      if (next === "side") {
+        // Auto-collapse Outline on standard screens so the manuscript gets full width
+        if (window.innerWidth < 1560 && showOutline) {
+          setOutlineBeforeSide(true);
+          setShowOutline(false);
+        } else {
+          setOutlineBeforeSide(null);
+        }
+      } else if (outlineBeforeSide !== null) {
+        setShowOutline(outlineBeforeSide);
+        setOutlineBeforeSide(null);
+      }
+      return next;
+    });
+  }, [showOutline, outlineBeforeSide]);
+
+  const handleStartSplitResize = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      const container = splitContainerRef.current;
+      if (!container) return;
+
+      setIsResizingSplit(true);
+      const rect = container.getBoundingClientRect();
+
+      const onMove = (moveEvent: PointerEvent) => {
+        const nextRight = rect.right - moveEvent.clientX;
+        const minRight = 320;
+        const maxRight = Math.max(minRight, Math.floor(rect.width * 0.62));
+        setSideRailWidth(Math.min(maxRight, Math.max(minRight, Math.round(nextRight))));
+      };
+
+      const onUp = () => {
+        setIsResizingSplit(false);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    },
+    []
+  );
+
   // Auto-save recovery draft to localStorage when document has unsaved edits
   useEffect(() => {
     if (!isDirty) return;
@@ -641,7 +693,7 @@ export function TeiEditor({
 
   const errorMessage =
     parseError ?? schemaError ?? (fileStatus?.isError ? fileStatus.message : null);
-  const wrapClass = wrapWidth === "off" ? "" : `tei-wrap-${wrapWidth}`;
+  const wrapClass = "tei-wrap-120";
   const isSideBySideXml =
     activeTab === "manuscript" && !xmlCollapsed && xmlLayout === "side";
 
@@ -687,8 +739,6 @@ export function TeiEditor({
         activeTab={activeTab}
         onTabChange={setActiveTab}
         entityCount={entityCount}
-        wrapWidth={wrapWidth}
-        onWrapWidthChange={setWrapWidth}
         showTagLabels={showTagLabels}
         onToggleTagLabels={() => setShowTagLabels((prev) => !prev)}
         showOutline={showOutline}
@@ -769,12 +819,20 @@ export function TeiEditor({
         </div>
       )}
 
-      <div className={`tei-main-split ${isSideBySideXml ? "is-side-xml" : ""}`}>
+      <div
+        ref={splitContainerRef}
+        className={`tei-main-split ${isSideBySideXml ? "is-side-xml" : ""} ${isResizingSplit ? "is-resizing" : ""}`}
+        style={
+          isSideBySideXml
+            ? ({ "--tei-side-rail-width": `${sideRailWidth}px` } as React.CSSProperties)
+            : undefined
+        }
+      >
         {/* Main Manuscript Workspace (kept mounted so switching tabs preserves ProseMirror state/history) */}
         <div
           className={`tei-workspace-grid ${showOutline ? "has-outline" : ""} ${
-            activeTab !== "manuscript" ? "is-hidden" : ""
-          }`}
+            isSideBySideXml ? "is-side-mode" : ""
+          } ${activeTab !== "manuscript" ? "is-hidden" : ""}`}
         >
           {showOutline && (
             <TeiOutlineSidebar
@@ -788,12 +846,14 @@ export function TeiEditor({
             ref={editorHostRef}
             className={`tei-editor-canvas ${wrapClass} ${showTagLabels ? "tei-show-labels" : ""}`}
           />
-          <TeiAttributeInspector
-            view={editorView}
-            snapshot={snapshot}
-            authorities={authorities}
-            onQuickAddAuthority={(entry) => handleUpsertAuthority(entry)}
-          />
+          {!isSideBySideXml && (
+            <TeiAttributeInspector
+              view={editorView}
+              snapshot={snapshot}
+              authorities={authorities}
+              onQuickAddAuthority={(entry) => handleUpsertAuthority(entry)}
+            />
+          )}
         </div>
 
         {/* Entity Authorities Workspace (<listPerson>, <listPlace>, <listOrg>) */}
@@ -814,26 +874,72 @@ export function TeiEditor({
           />
         )}
 
-        {/* Syntax-Highlighted, Collapsible, Editable TEI XML Pane */}
-        <TeiXmlPane
-          xml={xmlOutput}
-          wrapClass={wrapClass}
-          errorLines={errorLines}
-          collapsed={xmlCollapsed}
-          layout={xmlLayout}
-          isEditing={isEditingXml}
-          onToggleCollapsed={() => setXmlCollapsed((prev) => !prev)}
-          onToggleLayout={() =>
-            setXmlLayout((prev) => (prev === "bottom" ? "side" : "bottom"))
-          }
-          onStartEdit={() => {
-            setXmlCollapsed(false);
-            setIsEditingXml(true);
-          }}
-          onCancelEdit={() => setIsEditingXml(false)}
-          onApplyXml={handleApplyRawXml}
-          onLineClick={handleXmlLineClick}
-        />
+        {/* Syntax-Highlighted, Collapsible, Editable TEI XML Pane (+ stacked Inspector in Side-by-Side mode) */}
+        {isSideBySideXml ? (
+          <>
+            <div
+              className="tei-split-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize manuscript and XML panes"
+              tabIndex={0}
+              onPointerDown={handleStartSplitResize}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft") {
+                  e.preventDefault();
+                  setSideRailWidth((w) => Math.min(w + 30, 900));
+                } else if (e.key === "ArrowRight") {
+                  e.preventDefault();
+                  setSideRailWidth((w) => Math.max(w - 30, 320));
+                }
+              }}
+              title="Drag to resize Manuscript and XML panes"
+            />
+            <div className="tei-side-rail">
+              <TeiXmlPane
+                xml={xmlOutput}
+                wrapClass={wrapClass}
+                errorLines={errorLines}
+                collapsed={xmlCollapsed}
+                layout={xmlLayout}
+                isEditing={isEditingXml}
+                onToggleCollapsed={() => setXmlCollapsed((prev) => !prev)}
+                onToggleLayout={handleToggleXmlLayout}
+                onStartEdit={() => {
+                  setXmlCollapsed(false);
+                  setIsEditingXml(true);
+                }}
+                onCancelEdit={() => setIsEditingXml(false)}
+                onApplyXml={handleApplyRawXml}
+                onLineClick={handleXmlLineClick}
+              />
+              <TeiAttributeInspector
+                view={editorView}
+                snapshot={snapshot}
+                authorities={authorities}
+                onQuickAddAuthority={(entry) => handleUpsertAuthority(entry)}
+              />
+            </div>
+          </>
+        ) : (
+          <TeiXmlPane
+            xml={xmlOutput}
+            wrapClass={wrapClass}
+            errorLines={errorLines}
+            collapsed={xmlCollapsed}
+            layout={xmlLayout}
+            isEditing={isEditingXml}
+            onToggleCollapsed={() => setXmlCollapsed((prev) => !prev)}
+            onToggleLayout={handleToggleXmlLayout}
+            onStartEdit={() => {
+              setXmlCollapsed(false);
+              setIsEditingXml(true);
+            }}
+            onCancelEdit={() => setIsEditingXml(false)}
+            onApplyXml={handleApplyRawXml}
+            onLineClick={handleXmlLineClick}
+          />
+        )}
       </div>
 
       {/* Quick-Tag Command Palette (Ctrl/Cmd+K) */}

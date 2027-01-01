@@ -22,7 +22,6 @@ import {
   toggleTeiMark,
 } from "./teiCommands";
 
-export type WrapWidth = "80" | "100" | "120" | "150" | "off";
 export type EditorTab = "manuscript" | "entities" | "header";
 
 interface TeiToolbarProps {
@@ -31,8 +30,6 @@ interface TeiToolbarProps {
   activeTab: EditorTab;
   onTabChange: (tab: EditorTab) => void;
   entityCount: number;
-  wrapWidth: WrapWidth;
-  onWrapWidthChange: (width: WrapWidth) => void;
   showTagLabels: boolean;
   onToggleTagLabels: () => void;
   showOutline: boolean;
@@ -54,8 +51,6 @@ export function TeiToolbar({
   activeTab,
   onTabChange,
   entityCount,
-  wrapWidth,
-  onWrapWidthChange,
   showTagLabels,
   onToggleTagLabels,
   showOutline,
@@ -244,27 +239,6 @@ export function TeiToolbar({
           >
             Tag labels
           </button>
-          <div className="tei-wrap-switcher" role="group" aria-label="Word wrap width">
-            {(["80", "100", "120", "150", "off"] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={`tei-wrap-btn ${wrapWidth === option ? "is-active" : ""}`}
-                aria-pressed={wrapWidth === option}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  onWrapWidthChange(option);
-                }}
-                title={
-                  option === "off"
-                    ? "Disable fixed-width word wrap (full width)"
-                    : `Wrap text at ${option} characters`
-                }
-              >
-                {option === "off" ? "Full" : `${option}ch`}
-              </button>
-            ))}
-          </div>
           <button
             type="button"
             className="tei-tag-btn"
