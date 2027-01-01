@@ -368,6 +368,12 @@ async fn write_tei_file(
         .map_err(|e| format!("Failed to save {}: {e}", path_buf.display()))
 }
 
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle, state: State<'_, BackendState>) {
+    state.0.shutdown();
+    app.exit(0);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -382,7 +388,8 @@ pub fn run() {
             get_backend_url,
             open_tei_file_dialog,
             save_tei_file_dialog,
-            write_tei_file
+            write_tei_file,
+            quit_app
         ])
         .build(tauri::generate_context!())
         .expect("error while building TeiPress desktop application");

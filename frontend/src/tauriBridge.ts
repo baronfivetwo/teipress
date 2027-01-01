@@ -92,3 +92,11 @@ export async function tauriWriteTeiFile(
   }
   await invoke<void>("write_tei_file", { path, content });
 }
+
+export async function tauriQuitApp(): Promise<void> {
+  const invoke = getTauriInvoke();
+  if (!invoke) {
+    throw new Error("Tauri desktop runtime is not available.");
+  }
+  await invoke<void>("quit_app");
+}

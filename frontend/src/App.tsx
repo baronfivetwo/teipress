@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { TeiEditor } from "./TeiEditor";
+import { buildApiUrl, isTauriDesktop, tauriQuitApp } from "./tauriBridge";
 import "./TeiEditor.css";
 
 type ThemePreference = "system" | "light" | "dark";
@@ -30,6 +31,10 @@ function loadInitialTheme(): ThemePreference {
 
 export default function App() {
   const [theme, setTheme] = useState<ThemePreference>(loadInitialTheme);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [canQuit, setCanQuit] = useState<boolean>(() => isTauriDesktop());
+  const [isStopped, setIsStopped] = useState(false);
+  const [quitError, setQuitError] = useState<string | null>(null);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -46,6 +51,80 @@ export default function App() {
     }
   }, [theme]);
 
+  useEffect(() => {
+    if (isTauriDesktop()) return;
+    let active = true;
+    buildApiUrl("/api/app/info")
+      .then((url) => fetch(url))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { canShutdown?: boolean } | null) => {
+        if (active && data?.canShutdown) {
+          setCanQuit(true);
+        }
+      })
+      .catch(() => {
+        // Ignore when backend is unreachable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleQuit = useCallback(async () => {
+    if (
+      hasUnsavedChanges &&
+      !window.confirm("You have unsaved changes. Quit TeiPress anyway?")
+    ) {
+      return;
+    }
+
+    setQuitError(null);
+    try {
+      if (isTauriDesktop()) {
+        await tauriQuitApp();
+        return;
+      }
+
+      const url = await buildApiUrl("/api/app/shutdown");
+      const res = await fetch(url, { method: "POST" });
+      if (!res.ok) {
+        throw new Error(`Shutdown request failed (${res.status})`);
+      }
+      setIsStopped(true);
+      window.close();
+    } catch (err) {
+      setQuitError(
+        err instanceof Error ? err.message : "Failed to shut down TeiPress."
+      );
+    }
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    if (!canQuit || isStopped) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "q") {
+        e.preventDefault();
+        void handleQuit();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canQuit, isStopped, handleQuit]);
+
+  if (isStopped) {
+    return (
+      <main className="tei-app-shell">
+        <div className="tei-shutdown-notice" role="status">
+          <h1 className="tei-app-title">TeiPress has stopped</h1>
+          <p>
+            The local TeiPress service shut down cleanly. You may now close this
+            browser tab.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="tei-app-shell">
       <header className="tei-app-header">
@@ -56,29 +135,47 @@ export default function App() {
           </span>
           <span className="tei-app-subtitle">TEI XML Editor</span>
         </div>
-        <div
-          className="tei-theme-switcher"
-          role="group"
-          aria-label="Color theme"
-        >
-          {(["system", "light", "dark"] as const).map((mode) => (
+        <div className="tei-header-actions">
+          <div
+            className="tei-theme-switcher"
+            role="group"
+            aria-label="Color theme"
+          >
+            {(["system", "light", "dark"] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                className={`tei-theme-btn ${theme === mode ? "is-active" : ""}`}
+                aria-pressed={theme === mode}
+                onClick={() => setTheme(mode)}
+              >
+                {mode === "system"
+                  ? "Auto"
+                  : mode === "light"
+                    ? "Light"
+                    : "Dark"}
+              </button>
+            ))}
+          </div>
+          {canQuit && (
             <button
-              key={mode}
               type="button"
-              className={`tei-theme-btn ${theme === mode ? "is-active" : ""}`}
-              aria-pressed={theme === mode}
-              onClick={() => setTheme(mode)}
+              className="tei-quit-btn"
+              onClick={() => void handleQuit()}
+              title="Quit TeiPress and stop the local backend (Ctrl/Cmd+Q)"
             >
-              {mode === "system"
-                ? "Auto"
-                : mode === "light"
-                  ? "Light"
-                  : "Dark"}
+              Quit
             </button>
-          ))}
+          )}
         </div>
       </header>
-      <TeiEditor />
+      {quitError && (
+        <div role="alert" className="tei-error-banner">
+          <span aria-hidden="true">⚠ </span>
+          {quitError}
+        </div>
+      )}
+      <TeiEditor onDirtyChange={setHasUnsavedChanges} />
     </main>
   );
 }
