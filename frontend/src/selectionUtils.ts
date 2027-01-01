@@ -24,6 +24,16 @@ export interface ActiveNodeInfo {
   attrs: Record<string, string>;
 }
 
+export interface EnclosingTableInfo {
+  pos: number;
+  rowPos: number;
+  rowIndex: number;
+  rowCount: number;
+  rowRole: string;
+  colIndex: number;
+  colCount: number;
+}
+
 export interface SelectionSnapshot {
   path: BreadcrumbItem[];
   from: number;
@@ -31,11 +41,15 @@ export interface SelectionSnapshot {
   hasSelection: boolean;
   activeMarks: Record<string, ActiveMarkInfo>;
   allowedMarks: string[];
-  canInsertMilestone: boolean;
+  canInsertInlineNode: boolean;
   selectedMilestone: ActiveNodeInfo | null;
+  selectedChoice: ActiveNodeInfo | null;
   activeBlock: ActiveNodeInfo | null;
   enclosingDiv: ActiveNodeInfo | null;
   enclosingLg: ActiveNodeInfo | null;
+  enclosingList: ActiveNodeInfo | null;
+  enclosingTable: EnclosingTableInfo | null;
+  enclosingSp: ActiveNodeInfo | null;
 }
 
 function normalizeAttrs(attrs: Record<string, unknown>): Record<string, string> {
@@ -46,16 +60,15 @@ function normalizeAttrs(attrs: Record<string, unknown>): Record<string, string> 
   return out;
 }
 
-/**
- * Finds the full contiguous document range of `mark` around `$pos` inside its parent textblock.
- */
-function findContiguousMarkRange($pos: ResolvedPos, mark: Mark): { from: number; to: number } | null {
+function findContiguousMarkRange(
+  $pos: ResolvedPos,
+  mark: Mark
+): { from: number; to: number } | null {
   const parent = $pos.parent;
   const parentStart = $pos.start();
   const childCount = parent.childCount;
   if (childCount === 0) return null;
 
-  // Locate the child index at or immediately before the cursor that has this mark
   let startIndex = -1;
   let offset = 0;
   for (let i = 0; i < childCount; i++) {
@@ -120,7 +133,10 @@ function getActiveMarkInfo(
       attrs: normalizeAttrs(mark.attrs),
       from: range.from,
       to: range.to,
-      text: range.from < range.to ? state.doc.textBetween(range.from, range.to, " ").trim() : "",
+      text:
+        range.from < range.to
+          ? state.doc.textBetween(range.from, range.to, " ").trim()
+          : "",
     };
   }
 
@@ -157,6 +173,11 @@ export function getSelectionSnapshot(state: EditorState): SelectionSnapshot {
   let activeBlock: ActiveNodeInfo | null = null;
   let enclosingDiv: ActiveNodeInfo | null = null;
   let enclosingLg: ActiveNodeInfo | null = null;
+  let enclosingList: ActiveNodeInfo | null = null;
+  let enclosingSp: ActiveNodeInfo | null = null;
+
+  let tableDepth = -1;
+  let rowDepth = -1;
 
   for (let depth = 1; depth <= $from.depth; depth++) {
     const node = $from.node(depth);
@@ -169,7 +190,13 @@ export function getSelectionSnapshot(state: EditorState): SelectionSnapshot {
           : node.type.name;
     const attrs = normalizeAttrs(node.attrs);
 
-    const summary = attrs.type ? `@type="${attrs.type}"` : undefined;
+    const summary = attrs.type
+      ? `@type="${attrs.type}"`
+      : attrs.who
+        ? `@who="${attrs.who}"`
+        : attrs.role
+          ? `@role="${attrs.role}"`
+          : undefined;
     path.push({ name: tagName, pos, kind: "block", summary });
 
     if (node.isTextblock) {
@@ -181,19 +208,66 @@ export function getSelectionSnapshot(state: EditorState): SelectionSnapshot {
     if (node.type.name === "lg") {
       enclosingLg = { name: "lg", pos, attrs };
     }
+    if (node.type.name === "list") {
+      enclosingList = { name: "list", pos, attrs };
+    }
+    if (node.type.name === "sp") {
+      enclosingSp = { name: "sp", pos, attrs };
+    }
+    if (node.type.name === "table") {
+      tableDepth = depth;
+    }
+    if (node.type.name === "row") {
+      rowDepth = depth;
+    }
+  }
+
+  let enclosingTable: EnclosingTableInfo | null = null;
+  if (tableDepth !== -1 && rowDepth !== -1) {
+    const tableNode = $from.node(tableDepth);
+    const rowNode = $from.node(rowDepth);
+    enclosingTable = {
+      pos: $from.before(tableDepth),
+      rowPos: $from.before(rowDepth),
+      rowIndex: $from.index(tableDepth),
+      rowCount: tableNode.childCount,
+      rowRole: String(rowNode.attrs.role ?? ""),
+      colIndex: $from.index(rowDepth),
+      colCount: rowNode.childCount,
+    };
   }
 
   let selectedMilestone: ActiveNodeInfo | null = null;
+  let selectedChoice: ActiveNodeInfo | null = null;
+
   if (selection instanceof NodeSelection) {
     const node = selection.node;
-    if (node.type.name === "lb" || node.type.name === "pb") {
+    if (
+      node.type.name === "lb" ||
+      node.type.name === "pb" ||
+      node.type.name === "gap"
+    ) {
       const attrs = normalizeAttrs(node.attrs);
       selectedMilestone = { name: node.type.name, pos: selection.from, attrs };
+      const summary = attrs.n
+        ? `@n="${attrs.n}"`
+        : attrs.reason
+          ? `@reason="${attrs.reason}"`
+          : undefined;
       path.push({
         name: node.type.name,
         pos: selection.from,
         kind: "milestone",
-        summary: attrs.n ? `@n="${attrs.n}"` : undefined,
+        summary,
+      });
+    } else if (node.type.name === "choice") {
+      const attrs = normalizeAttrs(node.attrs);
+      selectedChoice = { name: "choice", pos: selection.from, attrs };
+      path.push({
+        name: "choice",
+        pos: selection.from,
+        kind: "milestone",
+        summary: attrs.variant || undefined,
       });
     }
   }
@@ -222,7 +296,7 @@ export function getSelectionSnapshot(state: EditorState): SelectionSnapshot {
     }
   }
 
-  const canInsertMilestone =
+  const canInsertInlineNode =
     $from.parent.isTextblock &&
     $from.parent.canReplaceWith(
       $from.index(),
@@ -237,10 +311,14 @@ export function getSelectionSnapshot(state: EditorState): SelectionSnapshot {
     hasSelection: !empty,
     activeMarks,
     allowedMarks,
-    canInsertMilestone,
+    canInsertInlineNode,
     selectedMilestone,
+    selectedChoice,
     activeBlock,
     enclosingDiv,
     enclosingLg,
+    enclosingList,
+    enclosingTable,
+    enclosingSp,
   };
 }

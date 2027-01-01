@@ -76,6 +76,30 @@
   --tei-pb-text: #2e2822;
   --tei-pb-border: #9e8f77;
 
+  --tei-add-bg: rgba(0, 158, 115, 0.14);
+  --tei-add-border: #007959;
+  --tei-add-label: #005c43;
+
+  --tei-del-bg: rgba(213, 94, 0, 0.11);
+  --tei-del-border: #c04800;
+  --tei-del-label: #9c3400;
+
+  --tei-unclear-bg: rgba(204, 121, 167, 0.17);
+  --tei-unclear-border: #9e3b76;
+  --tei-unclear-label: #782758;
+
+  --tei-gap-bg: rgba(230, 159, 0, 0.18);
+  --tei-gap-text: #7a5200;
+  --tei-gap-border: #b37800;
+
+  --tei-choice-bg: rgba(0, 114, 178, 0.12);
+  --tei-choice-text: #004f7c;
+  --tei-choice-border: #0072B2;
+
+  --tei-table-header-bg: #ebe4d5;
+  --tei-sp-bg: rgba(230, 159, 0, 0.06);
+  --tei-sp-border: #b37800;
+
   --tei-xml-bg: #171412;
   --tei-xml-text: #e2dbd0;
   --tei-xml-border: #2e2924;
@@ -161,6 +185,30 @@
     --tei-pb-text: #f0e6d6;
     --tei-pb-border: #786653;
 
+    --tei-add-bg: rgba(0, 158, 115, 0.2);
+    --tei-add-border: #2dd4a8;
+    --tei-add-label: #7be8cb;
+
+    --tei-del-bg: rgba(213, 94, 0, 0.18);
+    --tei-del-border: #ff8c52;
+    --tei-del-label: #ffb28a;
+
+    --tei-unclear-bg: rgba(204, 121, 167, 0.22);
+    --tei-unclear-border: #e096bf;
+    --tei-unclear-label: #f3c4df;
+
+    --tei-gap-bg: rgba(230, 159, 0, 0.22);
+    --tei-gap-text: #ffd166;
+    --tei-gap-border: #E69F00;
+
+    --tei-choice-bg: rgba(86, 180, 233, 0.18);
+    --tei-choice-text: #b8e2fb;
+    --tei-choice-border: #56B4E9;
+
+    --tei-table-header-bg: #2e2822;
+    --tei-sp-bg: rgba(230, 159, 0, 0.07);
+    --tei-sp-border: #E69F00;
+
     --tei-xml-bg: #12100e;
     --tei-xml-text: #ded8ce;
     --tei-xml-border: #2e2924;
@@ -245,6 +293,30 @@
   --tei-pb-bg: #382f27;
   --tei-pb-text: #f0e6d6;
   --tei-pb-border: #786653;
+
+  --tei-add-bg: rgba(0, 158, 115, 0.2);
+  --tei-add-border: #2dd4a8;
+  --tei-add-label: #7be8cb;
+
+  --tei-del-bg: rgba(213, 94, 0, 0.18);
+  --tei-del-border: #ff8c52;
+  --tei-del-label: #ffb28a;
+
+  --tei-unclear-bg: rgba(204, 121, 167, 0.22);
+  --tei-unclear-border: #e096bf;
+  --tei-unclear-label: #f3c4df;
+
+  --tei-gap-bg: rgba(230, 159, 0, 0.22);
+  --tei-gap-text: #ffd166;
+  --tei-gap-border: #E69F00;
+
+  --tei-choice-bg: rgba(86, 180, 233, 0.18);
+  --tei-choice-text: #b8e2fb;
+  --tei-choice-border: #56B4E9;
+
+  --tei-table-header-bg: #2e2822;
+  --tei-sp-bg: rgba(230, 159, 0, 0.07);
+  --tei-sp-border: #E69F00;
 
   --tei-xml-bg: #12100e;
   --tei-xml-text: #ded8ce;
@@ -1299,6 +1371,100 @@
   min-height: 1.5em;
 }
 
+/* Structural Blocks: <list>, <table>, <sp> */
+.tei-editor-canvas ul[data-tei-tag="list"] {
+  margin: 0.9rem 0;
+  padding-left: 1.5rem;
+  list-style-type: none;
+}
+
+.tei-editor-canvas ul[data-tei-tag="list"][data-type="bulleted"] {
+  list-style-type: disc;
+  padding-left: 1.8rem;
+}
+
+.tei-editor-canvas ul[data-tei-tag="list"][data-type="ordered"] {
+  list-style-type: decimal;
+  padding-left: 1.8rem;
+}
+
+.tei-editor-canvas ul[data-tei-tag="list"][data-type="gloss"] {
+  list-style-type: square;
+  padding-left: 1.8rem;
+}
+
+.tei-editor-canvas ul[data-tei-tag="list"] > [data-tei-tag="head"] {
+  font-size: 1.15rem;
+  margin: 0 0 0.45rem -1rem;
+}
+
+.tei-editor-canvas li[data-tei-tag="item"] {
+  margin: 0.25rem 0;
+  line-height: 1.65;
+  min-height: 1.5em;
+}
+
+.tei-editor-canvas table[data-tei-tag="table"] {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.96rem;
+}
+
+.tei-editor-canvas td[data-tei-tag="cell"] {
+  border: 1px solid var(--tei-border-strong);
+  padding: 6px 10px;
+  min-width: 64px;
+  vertical-align: top;
+  line-height: 1.5;
+}
+
+.tei-editor-canvas tr[data-role="label"] td[data-tei-tag="cell"] {
+  background: var(--tei-table-header-bg);
+  font-weight: 700;
+  border-bottom: 2px solid var(--tei-border-strong);
+}
+
+.tei-editor-canvas div[data-tei-tag="sp"] {
+  margin: 1rem 0;
+  padding: 8px 16px;
+  border-left: 3px solid var(--tei-sp-border);
+  background: var(--tei-sp-bg);
+  border-radius: 0 4px 4px 0;
+}
+
+.tei-editor-canvas div[data-tei-tag="sp"][data-who]::before {
+  content: "<sp who=\"" attr(data-who) "\">";
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--tei-text-muted);
+  margin-bottom: 4px;
+}
+
+.tei-editor-canvas div[data-tei-tag="speaker"] {
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--tei-text-secondary);
+  margin-bottom: 0.35rem;
+  min-height: 1.4em;
+}
+
+.tei-editor-canvas div[data-tei-tag="speaker"]:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: "Speaker name…";
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--tei-text-faint);
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
+
 /* Inline TEI Marks — Distinct non-color border styles + optional micro-tag labels */
 .tei-editor-canvas [data-tei-tag="persName"] {
   background-color: var(--tei-pers-bg);
@@ -1440,11 +1606,54 @@
   vertical-align: super;
 }
 
+/* Editorial & Textual-Criticism Inline Marks */
+.tei-editor-canvas span[data-tei-tag="add"] {
+  background-color: var(--tei-add-bg);
+  border-bottom: 2px solid var(--tei-add-border);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.tei-editor-canvas span[data-tei-tag="add"][data-place]::after {
+  content: "+" attr(data-place);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--tei-add-label);
+  margin-left: 4px;
+  vertical-align: super;
+}
+
+.tei-editor-canvas span[data-tei-tag="del"] {
+  background-color: var(--tei-del-bg);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: var(--tei-del-border);
+  border-bottom: 1.5px solid var(--tei-del-border);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.tei-editor-canvas span[data-tei-tag="unclear"] {
+  background-color: var(--tei-unclear-bg);
+  border-bottom: 2px dotted var(--tei-unclear-border);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.tei-editor-canvas span[data-tei-tag="unclear"][data-reason]::after {
+  content: "?" attr(data-reason);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  color: var(--tei-unclear-label);
+  margin-left: 4px;
+  vertical-align: super;
+}
+
 /* Color-blind-friendly inline tag micro-labels (toggled via "Tag labels") */
 .tei-editor-canvas.tei-show-labels
-  span[data-tei-tag]:not(.tei-milestone):not([data-tei-tag="hi"]):not(
-    [data-tei-tag="emph"]
-  )::before {
+  span[data-tei-tag]:not(.tei-milestone):not(.tei-lb-node):not(
+    .tei-choice-pill
+  ):not([data-tei-tag="hi"]):not([data-tei-tag="emph"])::before {
   font-family: var(--font-mono);
   font-style: normal;
   font-weight: 600;
@@ -1457,6 +1666,21 @@
   border: 1px solid currentColor;
   vertical-align: 0.12em;
   opacity: 0.9;
+}
+
+.tei-editor-canvas.tei-show-labels span[data-tei-tag="add"]::before {
+  content: "add";
+  color: var(--tei-add-label);
+}
+
+.tei-editor-canvas.tei-show-labels span[data-tei-tag="del"]::before {
+  content: "del";
+  color: var(--tei-del-label);
+}
+
+.tei-editor-canvas.tei-show-labels span[data-tei-tag="unclear"]::before {
+  content: "unclear";
+  color: var(--tei-unclear-label);
 }
 
 .tei-editor-canvas.tei-show-labels span[data-tei-tag="persName"]::before {
@@ -1513,10 +1737,21 @@
   user-select: none;
 }
 
+/* Line-beginning (<lb/>) renders a real visual line break everywhere */
+.tei-editor-canvas .tei-lb-node {
+  display: inline;
+  user-select: none;
+}
+
 .tei-editor-canvas .tei-milestone-lb {
   background: var(--tei-lb-bg);
   color: var(--tei-lb-text);
   border: 1px solid var(--tei-lb-border);
+}
+
+/* Hide unnumbered ↵ pill when "Tag labels" is off so <lb/> renders as a clean newline */
+.tei-editor-canvas:not(.tei-show-labels) .tei-lb-node:not([data-n]) .tei-milestone-lb {
+  display: none;
 }
 
 .tei-editor-canvas .tei-milestone-pb {
@@ -1526,7 +1761,46 @@
   font-weight: 600;
 }
 
-.tei-editor-canvas .ProseMirror-selectednode.tei-milestone {
+.tei-editor-canvas .tei-milestone-gap {
+  background: var(--tei-gap-bg);
+  color: var(--tei-gap-text);
+  border: 1.5px dashed var(--tei-gap-border);
+  font-weight: 600;
+}
+
+.tei-editor-canvas .tei-choice-pill {
+  display: inline-block;
+  background: var(--tei-choice-bg);
+  color: var(--tei-choice-text);
+  border: 1.5px solid var(--tei-choice-border);
+  border-radius: 4px;
+  padding: 0 7px;
+  margin: 0 2px;
+  font-family: var(--font-serif);
+  font-size: 0.94em;
+  line-height: 1.45;
+  vertical-align: baseline;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tei-editor-canvas.tei-show-labels .tei-choice-pill::before {
+  content: attr(data-variant);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  vertical-align: 0.1em;
+  opacity: 0.85;
+}
+
+.tei-editor-canvas .ProseMirror-selectednode.tei-milestone,
+.tei-editor-canvas .ProseMirror-selectednode.tei-choice-pill,
+.tei-editor-canvas .ProseMirror-selectednode.tei-lb-node .tei-milestone-lb {
   outline: 2px solid var(--tei-primary);
   outline-offset: 1px;
 }
@@ -1583,6 +1857,52 @@
   color: var(--tei-text);
   border-left: 3px solid var(--tei-text-secondary);
   padding-left: 7px;
+}
+
+.tei-inspector-card-actions {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.tei-inspector-action {
+  border: 1px solid var(--tei-border);
+  background: var(--tei-surface-subtle);
+  color: var(--tei-text);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tei-inspector-action:hover:not(:disabled) {
+  background: var(--tei-surface-hover);
+  border-color: var(--tei-primary);
+}
+
+.tei-inspector-action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tei-inspector-action:focus-visible,
+.tei-inspector-remove:focus-visible {
+  outline: 2px solid var(--tei-focus-ring);
+  outline-offset: 2px;
+}
+
+.tei-table-meta {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--tei-text-muted);
+}
+
+.tei-table-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .tei-inspector-remove {

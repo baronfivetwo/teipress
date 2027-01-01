@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { EditorView } from "prosemirror-view";
+import { CHOICE_VARIANT_TAGS, type ChoiceVariant } from "./TeiSchema";
 import { TEI_TAG_MAP, type TeiAttrDefinition } from "./teiTagRegistry";
 import type { SelectionSnapshot } from "./selectionUtils";
 import {
@@ -14,11 +15,17 @@ import {
   type AuthorityKind,
 } from "./teiAuthorityUtils";
 import {
+  addTableColAfter,
+  addTableRowAfter,
   canDeleteNodeAt,
-  deleteLineGroupAt,
+  deleteContainerOrFallbackToP,
   deleteNodeAt,
+  deleteTableCol,
+  deleteTableRow,
   removeTeiMark,
   setTeiBlockType,
+  toggleTableRowHeader,
+  unwrapChoiceAt,
   updateNodeAttr,
   updateTeiMarkAttr,
 } from "./teiCommands";
@@ -258,14 +265,131 @@ export function TeiAttributeInspector({
   const milestoneDef = snapshot.selectedMilestone
     ? TEI_TAG_MAP[snapshot.selectedMilestone.name]
     : null;
+  const choiceDef = TEI_TAG_MAP.choice;
   const divDef = TEI_TAG_MAP.div;
   const lgDef = TEI_TAG_MAP.lg;
+  const listDef = TEI_TAG_MAP.list;
+  const spDef = TEI_TAG_MAP.sp;
+
+  const choiceVariant: ChoiceVariant =
+    snapshot.selectedChoice &&
+    snapshot.selectedChoice.attrs.variant in CHOICE_VARIANT_TAGS
+      ? (snapshot.selectedChoice.attrs.variant as ChoiceVariant)
+      : "sic-corr";
+  const choiceTags = CHOICE_VARIANT_TAGS[choiceVariant];
+
+  let spSpeakerText = "";
+  if (snapshot.enclosingSp) {
+    const spNode = view.state.doc.nodeAt(snapshot.enclosingSp.pos);
+    if (spNode && spNode.firstChild?.type.name === "speaker") {
+      spSpeakerText = spNode.firstChild.textContent.trim();
+    }
+  }
 
   return (
     <aside className="tei-inspector" aria-label="TEI Tag Inspector">
       <div className="tei-inspector-title">Tag Inspector</div>
 
-      {/* Selected Milestone (<pb/>, <lb/>) */}
+      {/* Selected Dual-Reading <choice> */}
+      {snapshot.selectedChoice && (
+        <div className="tei-inspector-card">
+          <div className="tei-inspector-card-header">
+            <span
+              className="tei-inspector-tag"
+              style={{ borderColor: choiceDef?.accentColor ?? "#0072B2" }}
+            >
+              &lt;choice&gt;
+            </span>
+            <div className="tei-inspector-card-actions">
+              <button
+                type="button"
+                className="tei-inspector-action"
+                onClick={() =>
+                  unwrapChoiceAt(view, snapshot.selectedChoice!.pos)
+                }
+                title={`Replace <choice> with its <${choiceTags.primaryTag}> text`}
+              >
+                Unwrap
+              </button>
+              <button
+                type="button"
+                className="tei-inspector-remove"
+                onClick={() => deleteNodeAt(view, snapshot.selectedChoice!.pos)}
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+          <div className="tei-inspector-fields">
+            <label className="tei-inspector-field">
+              <span className="tei-inspector-label">Pair type</span>
+              <select
+                className="tei-inspector-input"
+                value={choiceVariant}
+                onChange={(e) =>
+                  updateNodeAttr(
+                    view,
+                    snapshot.selectedChoice!.pos,
+                    "variant",
+                    e.target.value
+                  )
+                }
+              >
+                {(
+                  Object.entries(CHOICE_VARIANT_TAGS) as [
+                    ChoiceVariant,
+                    { primaryTag: string; secondaryTag: string; label: string },
+                  ][]
+                ).map(([key, info]) => (
+                  <option key={key} value={key}>
+                    {info.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="tei-inspector-field">
+              <span className="tei-inspector-label">
+                &lt;{choiceTags.primaryTag}&gt;
+              </span>
+              <input
+                type="text"
+                className="tei-inspector-input"
+                value={snapshot.selectedChoice.attrs.primary ?? ""}
+                placeholder={`Original / source reading (<${choiceTags.primaryTag}>)`}
+                onChange={(e) =>
+                  updateNodeAttr(
+                    view,
+                    snapshot.selectedChoice!.pos,
+                    "primary",
+                    e.target.value
+                  )
+                }
+              />
+            </label>
+            <label className="tei-inspector-field">
+              <span className="tei-inspector-label">
+                &lt;{choiceTags.secondaryTag}&gt;
+              </span>
+              <input
+                type="text"
+                className="tei-inspector-input"
+                value={snapshot.selectedChoice.attrs.secondary ?? ""}
+                placeholder={`Normalized / corrected reading (<${choiceTags.secondaryTag}>)`}
+                onChange={(e) =>
+                  updateNodeAttr(
+                    view,
+                    snapshot.selectedChoice!.pos,
+                    "secondary",
+                    e.target.value
+                  )
+                }
+              />
+            </label>
+          </div>
+        </div>
+      )}
+
+      {/* Selected Milestone (<pb/>, <lb/>, <gap/>) */}
       {snapshot.selectedMilestone && milestoneDef && (
         <div className="tei-inspector-card">
           <div className="tei-inspector-card-header">
@@ -356,7 +480,8 @@ export function TeiAttributeInspector({
           );
         })
       ) : (
-        !snapshot.selectedMilestone && (
+        !snapshot.selectedMilestone &&
+        !snapshot.selectedChoice && (
           <p className="tei-inspector-hint">
             Select text and click a tag in the toolbar to annotate it, or place
             your cursor inside any tagged span to edit its attributes.
@@ -410,7 +535,9 @@ export function TeiAttributeInspector({
             <button
               type="button"
               className="tei-inspector-remove"
-              onClick={() => deleteLineGroupAt(view, snapshot.enclosingLg!.pos)}
+              onClick={() =>
+                deleteContainerOrFallbackToP(view, snapshot.enclosingLg!.pos)
+              }
               title="Remove this line group"
             >
               Remove
@@ -427,6 +554,178 @@ export function TeiAttributeInspector({
                 }
               />
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Enclosing <list> */}
+      {snapshot.enclosingList && listDef && (
+        <div className="tei-inspector-card">
+          <div className="tei-inspector-card-header">
+            <span className="tei-inspector-tag">&lt;list&gt;</span>
+            <button
+              type="button"
+              className="tei-inspector-remove"
+              onClick={() =>
+                deleteContainerOrFallbackToP(view, snapshot.enclosingList!.pos)
+              }
+              title="Remove this list"
+            >
+              Remove
+            </button>
+          </div>
+          <div className="tei-inspector-fields">
+            {listDef.attrs.map((attrDef) => (
+              <AttrField
+                key={`${snapshot.enclosingList!.pos}-${attrDef.name}`}
+                def={attrDef}
+                value={snapshot.enclosingList!.attrs[attrDef.name] ?? ""}
+                onChange={(val) =>
+                  updateNodeAttr(
+                    view,
+                    snapshot.enclosingList!.pos,
+                    attrDef.name,
+                    val
+                  )
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Enclosing <table> */}
+      {snapshot.enclosingTable && (
+        <div className="tei-inspector-card">
+          <div className="tei-inspector-card-header">
+            <span className="tei-inspector-tag">&lt;table&gt;</span>
+            <button
+              type="button"
+              className="tei-inspector-remove"
+              onClick={() =>
+                deleteContainerOrFallbackToP(view, snapshot.enclosingTable!.pos)
+              }
+              title="Remove this table"
+            >
+              Remove
+            </button>
+          </div>
+          <div className="tei-inspector-fields">
+            <div className="tei-table-meta">
+              Row {snapshot.enclosingTable.rowIndex + 1} of{" "}
+              {snapshot.enclosingTable.rowCount} · Col{" "}
+              {snapshot.enclosingTable.colIndex + 1} of{" "}
+              {snapshot.enclosingTable.colCount}
+            </div>
+            <div className="tei-table-actions">
+              <button
+                type="button"
+                className="tei-inspector-action"
+                onClick={() =>
+                  addTableRowAfter(view, snapshot.enclosingTable!)
+                }
+              >
+                + Row
+              </button>
+              <button
+                type="button"
+                className="tei-inspector-action"
+                disabled={snapshot.enclosingTable.rowCount <= 1}
+                onClick={() => deleteTableRow(view, snapshot.enclosingTable!)}
+              >
+                − Row
+              </button>
+              <button
+                type="button"
+                className="tei-inspector-action"
+                onClick={() =>
+                  addTableColAfter(view, snapshot.enclosingTable!)
+                }
+              >
+                + Col
+              </button>
+              <button
+                type="button"
+                className="tei-inspector-action"
+                disabled={snapshot.enclosingTable.colCount <= 1}
+                onClick={() => deleteTableCol(view, snapshot.enclosingTable!)}
+              >
+                − Col
+              </button>
+            </div>
+            <label className="tei-entity-checkbox">
+              <input
+                type="checkbox"
+                checked={snapshot.enclosingTable.rowRole === "label"}
+                onChange={() =>
+                  toggleTableRowHeader(view, snapshot.enclosingTable!)
+                }
+              />
+              <span>
+                Header row (<code>@role=&quot;label&quot;</code>)
+              </span>
+            </label>
+          </div>
+        </div>
+      )}
+
+      {/* Enclosing <sp> */}
+      {snapshot.enclosingSp && spDef && (
+        <div className="tei-inspector-card">
+          <div className="tei-inspector-card-header">
+            <span
+              className="tei-inspector-tag"
+              style={{ borderColor: spDef.accentColor }}
+            >
+              &lt;sp&gt;
+            </span>
+            <button
+              type="button"
+              className="tei-inspector-remove"
+              onClick={() =>
+                deleteContainerOrFallbackToP(view, snapshot.enclosingSp!.pos)
+              }
+              title="Remove this speech"
+            >
+              Remove
+            </button>
+          </div>
+          <div className="tei-inspector-fields">
+            {spDef.attrs.map((attrDef) =>
+              attrDef.name === "who" ? (
+                <EntityRefField
+                  key={`${snapshot.enclosingSp!.pos}-${attrDef.name}`}
+                  def={attrDef}
+                  value={snapshot.enclosingSp!.attrs[attrDef.name] ?? ""}
+                  markText={spSpeakerText}
+                  kind="person"
+                  authorities={authorities}
+                  onChange={(val) =>
+                    updateNodeAttr(
+                      view,
+                      snapshot.enclosingSp!.pos,
+                      attrDef.name,
+                      val
+                    )
+                  }
+                  onQuickAddAuthority={onQuickAddAuthority}
+                />
+              ) : (
+                <AttrField
+                  key={`${snapshot.enclosingSp!.pos}-${attrDef.name}`}
+                  def={attrDef}
+                  value={snapshot.enclosingSp!.attrs[attrDef.name] ?? ""}
+                  onChange={(val) =>
+                    updateNodeAttr(
+                      view,
+                      snapshot.enclosingSp!.pos,
+                      attrDef.name,
+                      val
+                    )
+                  }
+                />
+              )
+            )}
           </div>
         </div>
       )}
