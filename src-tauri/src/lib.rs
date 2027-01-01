@@ -426,7 +426,7 @@ async fn import_document_dialog(
         .set_title("Import Document into TEI")
         .add_filter(
             "Supported Documents",
-            &["txt", "md", "markdown", "docx", "xml", "zip"],
+            &["txt", "md", "markdown", "tex", "latex", "docx", "xml", "zip"],
         );
     if let Some(dir) = current_last_dir(&last_dir) {
         dialog = dialog.set_directory(dir);

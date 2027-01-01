@@ -494,6 +494,32 @@ export function TeiAttributeInspector({
         )
       )}
 
+      {/* Active Paragraph (<p @xml:lang>) */}
+      {snapshot.activeBlock?.name === "p" && TEI_TAG_MAP.p && (
+        <div className="tei-inspector-card">
+          <div className="tei-inspector-card-header">
+            <span className="tei-inspector-tag">&lt;p&gt;</span>
+          </div>
+          <div className="tei-inspector-fields">
+            {TEI_TAG_MAP.p.attrs.map((attrDef) => (
+              <AttrField
+                key={`${snapshot.activeBlock!.pos}-${attrDef.name}`}
+                def={attrDef}
+                value={snapshot.activeBlock!.attrs[attrDef.name] ?? ""}
+                onChange={(val) =>
+                  updateNodeAttr(
+                    view,
+                    snapshot.activeBlock!.pos,
+                    attrDef.name,
+                    val
+                  )
+                }
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Active Block Quote */}
       {snapshot.activeBlock?.name === "quote" && TEI_TAG_MAP.quote && (
         <div className="tei-inspector-card">

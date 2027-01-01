@@ -1,5 +1,6 @@
 import { DOMParser, Schema, type Mark, type Node } from "prosemirror-model";
 import { DEFAULT_TEI_HEADER_XML, indentXmlBlock } from "./teiHeaderUtils";
+import { resolveLangDirection } from "./bidiUtils";
 
 const TEI_NS = "http://www.tei-c.org/ns/1.0";
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
@@ -125,9 +126,35 @@ export const teiSchema = new Schema({
     },
     tei_text: {
       content: "body",
-      parseDOM: [{ tag: "div[data-tei-tag='text']" }, { tag: "text" }],
-      toDOM() {
-        return ["div", { "data-tei-tag": "text" }, 0];
+      attrs: {
+        "xml:lang": { default: "" },
+      },
+      parseDOM: [
+        {
+          tag: "div[data-tei-tag='text']",
+          getAttrs: (dom) => ({
+            "xml:lang": readAttr(dom as HTMLElement, "xml:lang"),
+          }),
+        },
+        {
+          tag: "text",
+          getAttrs: (dom) => ({
+            "xml:lang": readAttr(dom as HTMLElement, "xml:lang"),
+          }),
+        },
+      ],
+      toDOM(node) {
+        const lang = String(node.attrs["xml:lang"] ?? "");
+        const dir = resolveLangDirection(lang);
+        return [
+          "div",
+          {
+            ...toDataAttrs("text", node.attrs),
+            ...(lang ? { lang } : {}),
+            ...(dir ? { dir } : {}),
+          },
+          0,
+        ];
       },
     },
     body: {
@@ -141,37 +168,76 @@ export const teiSchema = new Schema({
       content: "head? ((p | block_quote | lg | list | table | sp)+ div* | div+)",
       attrs: {
         type: { default: "" },
+        "xml:lang": { default: "" },
       },
       parseDOM: [
         {
           tag: "section[data-tei-tag='div']",
           getAttrs: (dom) => ({
             type: readAttr(dom as HTMLElement, "data-type"),
+            "xml:lang": readAttr(dom as HTMLElement, "xml:lang"),
           }),
         },
         {
           tag: "div",
           getAttrs: (dom) => ({
             type: readAttr(dom as HTMLElement, "type", "data-type"),
+            "xml:lang": readAttr(dom as HTMLElement, "xml:lang"),
           }),
         },
       ],
       toDOM(node) {
-        return ["section", toDataAttrs("div", node.attrs), 0];
+        const lang = String(node.attrs["xml:lang"] ?? "");
+        const dir = resolveLangDirection(lang);
+        return [
+          "section",
+          {
+            ...toDataAttrs("div", node.attrs),
+            ...(lang ? { lang } : {}),
+            ...(dir ? { dir } : {}),
+          },
+          0,
+        ];
       },
     },
     head: {
       content: "inline*",
       parseDOM: [{ tag: "h2[data-tei-tag='head']" }, { tag: "head" }],
       toDOM() {
-        return ["h2", { "data-tei-tag": "head" }, 0];
+        return ["h2", { "data-tei-tag": "head", dir: "auto" }, 0];
       },
     },
     p: {
       content: "inline*",
-      parseDOM: [{ tag: "p[data-tei-tag='p']" }, { tag: "p" }],
-      toDOM() {
-        return ["p", { "data-tei-tag": "p" }, 0];
+      attrs: {
+        "xml:lang": { default: "" },
+      },
+      parseDOM: [
+        {
+          tag: "p[data-tei-tag='p']",
+          getAttrs: (dom) => ({
+            "xml:lang": readAttr(dom as HTMLElement, "xml:lang"),
+          }),
+        },
+        {
+          tag: "p",
+          getAttrs: (dom) => ({
+            "xml:lang": readAttr(dom as HTMLElement, "xml:lang"),
+          }),
+        },
+      ],
+      toDOM(node) {
+        const lang = String(node.attrs["xml:lang"] ?? "");
+        const dir = resolveLangDirection(lang) ?? "auto";
+        return [
+          "p",
+          {
+            ...toDataAttrs("p", node.attrs),
+            ...(lang ? { lang } : {}),
+            dir,
+          },
+          0,
+        ];
       },
     },
     block_quote: {
@@ -198,7 +264,11 @@ export const teiSchema = new Schema({
         },
       ],
       toDOM(node) {
-        return ["blockquote", toDataAttrs("quote", node.attrs), 0];
+        return [
+          "blockquote",
+          { ...toDataAttrs("quote", node.attrs), dir: "auto" },
+          0,
+        ];
       },
     },
     lg: {
@@ -228,7 +298,7 @@ export const teiSchema = new Schema({
       content: "inline*",
       parseDOM: [{ tag: "div[data-tei-tag='l']" }, { tag: "l" }],
       toDOM() {
-        return ["div", { "data-tei-tag": "l" }, 0];
+        return ["div", { "data-tei-tag": "l", dir: "auto" }, 0];
       },
     },
     list: {
@@ -258,7 +328,7 @@ export const teiSchema = new Schema({
       content: "inline*",
       parseDOM: [{ tag: "li[data-tei-tag='item']" }, { tag: "item" }],
       toDOM() {
-        return ["li", { "data-tei-tag": "item" }, 0];
+        return ["li", { "data-tei-tag": "item", dir: "auto" }, 0];
       },
     },
     table: {
@@ -295,7 +365,7 @@ export const teiSchema = new Schema({
       content: "inline*",
       parseDOM: [{ tag: "td[data-tei-tag='cell']" }, { tag: "cell" }],
       toDOM() {
-        return ["td", { "data-tei-tag": "cell" }, 0];
+        return ["td", { "data-tei-tag": "cell", dir: "auto" }, 0];
       },
     },
     sp: {
@@ -325,7 +395,7 @@ export const teiSchema = new Schema({
       content: "inline*",
       parseDOM: [{ tag: "div[data-tei-tag='speaker']" }, { tag: "speaker" }],
       toDOM() {
-        return ["div", { "data-tei-tag": "speaker" }, 0];
+        return ["div", { "data-tei-tag": "speaker", dir: "auto" }, 0];
       },
     },
     lb: {
@@ -608,7 +678,17 @@ export const teiSchema = new Schema({
         },
       ],
       toDOM(mark) {
-        return ["span", toDataAttrs("foreign", mark.attrs), 0];
+        const lang = String(mark.attrs["xml:lang"] ?? "");
+        const dir = resolveLangDirection(lang) ?? "auto";
+        return [
+          "span",
+          {
+            ...toDataAttrs("foreign", mark.attrs),
+            ...(lang ? { lang } : {}),
+            dir,
+          },
+          0,
+        ];
       },
     },
     term: {
@@ -784,9 +864,13 @@ export function parseTeiXml(xmlString: string): Node {
     throw new Error("Expected a <text> element.");
   }
 
+  const textLang = readAttr(textEl as unknown as HTMLElement, "xml:lang");
   const fragment = parser.parseSlice(textEl);
   return teiSchema.nodes.doc.createAndFill({}, [
-    teiSchema.nodes.tei_text.create({}, fragment.content),
+    teiSchema.nodes.tei_text.create(
+      { "xml:lang": textLang },
+      fragment.content
+    ),
   ])!;
 }
 

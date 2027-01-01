@@ -721,6 +721,10 @@ export const BUILT_IN_CHAR_PALETTES: SpecialCharPalette[] = [
       k("ed-rangle", "\u27E9", "Right angle bracket"),
       k("ed-half-l", "\u2E22", "Top left half bracket"),
       k("ed-half-r", "\u2E23", "Top right half bracket"),
+      k("ed-rlm", "\u200F", "Right-to-Left Mark (RLM)"),
+      k("ed-lrm", "\u200E", "Left-to-Right Mark (LRM)"),
+      k("ed-fsi", "\u2068", "First Strong Isolate (FSI)"),
+      k("ed-pdi", "\u2069", "Pop Directional Isolate (PDI)"),
     ],
   },
 ];
@@ -761,7 +765,21 @@ export function isCombiningGlyph(str: string): boolean {
   return /^\p{M}/u.test(str);
 }
 
+const INVISIBLE_CONTROL_LABELS: Record<string, string> = {
+  "\u200E": "LRM",
+  "\u200F": "RLM",
+  "\u2066": "LRI",
+  "\u2067": "RLI",
+  "\u2068": "FSI",
+  "\u2069": "PDI",
+  "\u200C": "ZWNJ",
+  "\u200D": "ZWJ",
+};
+
 export function formatKeycapGlyph(char: string): string {
+  if (char in INVISIBLE_CONTROL_LABELS) {
+    return INVISIBLE_CONTROL_LABELS[char];
+  }
   return isCombiningGlyph(char) ? `\u25CC${char}` : char;
 }
 

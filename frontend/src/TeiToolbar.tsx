@@ -21,6 +21,7 @@ import {
   toggleTeiBlockType,
   toggleTeiMark,
 } from "./teiCommands";
+import type { DocumentDirection } from "./bidiUtils";
 
 export type EditorTab = "manuscript" | "entities" | "header";
 
@@ -38,6 +39,8 @@ interface TeiToolbarProps {
   onToggleFacsimile: () => void;
   showCharKeyboard: boolean;
   onToggleCharKeyboard: () => void;
+  docDirection: DocumentDirection;
+  onChangeDocDirection: (dir: DocumentDirection) => void;
   onOpenPalette: () => void;
   fileName: string;
   isDirty: boolean;
@@ -65,6 +68,8 @@ export function TeiToolbar({
   onToggleFacsimile,
   showCharKeyboard,
   onToggleCharKeyboard,
+  docDirection,
+  onChangeDocDirection,
   onOpenPalette,
   fileName,
   isDirty,
@@ -114,7 +119,7 @@ export function TeiToolbar({
             type="button"
             className="tei-file-btn"
             onClick={onImport}
-            title="Import Plain Text (.txt), Markdown (.md), Word (.docx), ALTO/PAGE XML (.xml), or eScriptorium/Transkribus ZIP (.zip)"
+            title="Import Plain Text (.txt), Markdown (.md), LaTeX (.tex), Word (.docx), ALTO/PAGE XML (.xml), or eScriptorium/Transkribus ZIP (.zip)"
           >
             Import…
           </button>
@@ -279,6 +284,33 @@ export function TeiToolbar({
           >
             Ω Chars
           </button>
+          <div
+            className="tei-wrap-switcher"
+            role="group"
+            aria-label="Manuscript text direction"
+            title="Manuscript text direction (Auto BiDi, Left-to-Right, or Right-to-Left)"
+          >
+            {(
+              [
+                { value: "auto", label: "BiDi" },
+                { value: "ltr", label: "LTR" },
+                { value: "rtl", label: "RTL" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                className={`tei-wrap-btn ${docDirection === opt.value ? "is-active" : ""}`}
+                aria-pressed={docDirection === opt.value}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onChangeDocDirection(opt.value);
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             className={`tei-tag-btn ${showTagLabels ? "is-active" : ""}`}
