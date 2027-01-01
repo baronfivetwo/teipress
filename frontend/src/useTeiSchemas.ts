@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { buildApiUrl } from "./tauriBridge";
 
 export interface SchemaInfo {
   id: string;
@@ -57,7 +58,8 @@ export function useTeiSchemas(apiBase = "/api/schemas") {
   const [schemaRevision, setSchemaRevision] = useState(0);
 
   const requestSchemaList = useCallback(async (): Promise<SchemaInfo[]> => {
-    const res = await fetch(apiBase);
+    const url = await buildApiUrl(apiBase);
+    const res = await fetch(url);
     if (!res.ok) {
       throw new Error(`Failed to fetch schemas (${res.status})`);
     }
@@ -102,10 +104,10 @@ export function useTeiSchemas(apiBase = "/api/schemas") {
         setIsBusy(true);
         setBusyLabel(`Downloading ${target.name} from tei-c.org…`);
         try {
-          const res = await fetch(
-            `${apiBase}/official/${encodeURIComponent(id)}`,
-            { method: "POST" }
+          const url = await buildApiUrl(
+            `${apiBase}/official/${encodeURIComponent(id)}`
           );
+          const res = await fetch(url, { method: "POST" });
           if (!res.ok) {
             throw new Error(
               await readErrorMessage(res, `Failed to download ${target.name}`)
@@ -141,10 +143,10 @@ export function useTeiSchemas(apiBase = "/api/schemas") {
       setIsBusy(true);
       setBusyLabel(`Refreshing ${target.name} from tei-c.org…`);
       try {
-        const res = await fetch(
-          `${apiBase}/official/${encodeURIComponent(id)}?refresh=true`,
-          { method: "POST" }
+        const url = await buildApiUrl(
+          `${apiBase}/official/${encodeURIComponent(id)}?refresh=true`
         );
+        const res = await fetch(url, { method: "POST" });
         if (!res.ok) {
           throw new Error(
             await readErrorMessage(res, `Failed to refresh ${target.name}`)
@@ -171,7 +173,8 @@ export function useTeiSchemas(apiBase = "/api/schemas") {
       setBusyLabel(`Compiling ${file.name}…`);
       try {
         const content = await file.text();
-        const res = await fetch(`${apiBase}/custom`, {
+        const url = await buildApiUrl(`${apiBase}/custom`);
+        const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ fileName: file.name, content }),
@@ -204,7 +207,8 @@ export function useTeiSchemas(apiBase = "/api/schemas") {
       setIsBusy(true);
       setBusyLabel("Removing schema…");
       try {
-        const res = await fetch(`${apiBase}/${encodeURIComponent(id)}`, {
+        const url = await buildApiUrl(`${apiBase}/${encodeURIComponent(id)}`);
+        const res = await fetch(url, {
           method: "DELETE",
         });
         if (!res.ok) {

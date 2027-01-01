@@ -1,0 +1,64 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TeiPress",
+  "version": "1.0.0",
+  "identifier": "com.hds.teipress",
+  "build": {
+    "beforeDevCommand": {
+      "script": "npm run dev",
+      "cwd": "../frontend"
+    },
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": {
+      "script": "npm run build",
+      "cwd": "../frontend"
+    },
+    "frontendDist": "../frontend/dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "TeiPress — TEI XML Editor",
+        "width": 1360,
+        "height": 880,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Education",
+    "shortDescription": "Scholarly TEI XML word processor and RelaxNG validator",
+    "longDescription": "TeiPress is a scholarly Text Encoding Initiative (TEI P5) XML word processor with live RelaxNG schema validation, teiHeader metadata editing, authority lists, and textual-criticism markup.",
+    "icon": [
+      "../packaging/linux/teipress.png",
+      "../packaging/windows/teipress.ico",
+      "../packaging/macos/teipress.icns"
+    ],
+    "resources": {
+      "resources/backend/": "backend/"
+    },
+    "linux": {
+      "deb": {
+        "section": "editors"
+      }
+    },
+    "windows": {
+      "wix": {
+        "language": "en-US",
+        "upgradeCode": "7c4f2a6b-9e3d-4b18-a6c5-2f8e4d1c9a03"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "10.15"
+    }
+  }
+}
