@@ -104,7 +104,9 @@ package-msi:
       .\mvnw.cmd -B clean verify -Ptauri-backend "-Drevision=$fullVersion"
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       $env:VITE_APP_VERSION = $fullVersion
-      npx --yes @tauri-apps/cli@2 build --bundles msi --config "{`"version`":`"$appVersion`"}"
+      $versionConfig = @{ version = $appVersion } | ConvertTo-Json -Compress
+      Set-Content -Path target\tauri-version.json -Value $versionConfig -Encoding Ascii
+      npx --yes @tauri-apps/cli@2 build --bundles msi --config target\tauri-version.json
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       New-Item -ItemType Directory -Force -Path target\dist | Out-Null
       Copy-Item src-tauri\target\release\bundle\msi\*.msi target\dist\
