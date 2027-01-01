@@ -48,6 +48,7 @@ import { TeiCommandPalette } from "./TeiCommandPalette";
 import { TeiXmlPane, type XmlPaneLayout } from "./TeiXmlPane";
 import { computeXmlSelectionSync } from "./xmlHighlightUtils";
 import { TeiFacsimilePane, type FacsimilePage } from "./TeiFacsimilePane";
+import { TeiSpecialCharKeyboard } from "./TeiSpecialCharKeyboard";
 import { TeiExportModal } from "./TeiExportModal";
 import { TeiStatsModal } from "./TeiStatsModal";
 import { computeDocumentStats } from "./statsUtils";
@@ -161,6 +162,7 @@ export function TeiEditor({
   const [showTagLabels, setShowTagLabels] = useState(true);
   const [showOutline, setShowOutline] = useState(true);
   const [showFacsimile, setShowFacsimile] = useState(false);
+  const [showCharKeyboard, setShowCharKeyboard] = useState(false);
   const [importedFacsimileDeck, setImportedFacsimileDeck] = useState<{
     key: number;
     title: string;
@@ -731,6 +733,10 @@ export function TeiEditor({
         e.preventDefault();
         e.stopPropagation();
         setIsPaletteOpen((prev) => !prev);
+      } else if ((key === "." || e.code === "Period") && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        setShowCharKeyboard((prev) => !prev);
       }
     };
 
@@ -939,6 +945,8 @@ export function TeiEditor({
         onToggleOutline={() => setShowOutline((prev) => !prev)}
         showFacsimile={showFacsimile}
         onToggleFacsimile={handleToggleFacsimile}
+        showCharKeyboard={showCharKeyboard}
+        onToggleCharKeyboard={() => setShowCharKeyboard((prev) => !prev)}
         onOpenPalette={() => setIsPaletteOpen(true)}
         fileName={fileName}
         isDirty={isDirty}
@@ -1028,6 +1036,13 @@ export function TeiEditor({
           <span aria-hidden="true">⚠ </span>
           {errorMessage}
         </div>
+      )}
+
+      {showCharKeyboard && (
+        <TeiSpecialCharKeyboard
+          view={editorView}
+          onClose={() => setShowCharKeyboard(false)}
+        />
       )}
 
       <div
@@ -1216,8 +1231,10 @@ export function TeiEditor({
           snapshot={snapshot}
           showOutline={showOutline}
           showFacsimile={showFacsimile}
+          showCharKeyboard={showCharKeyboard}
           onToggleOutline={() => setShowOutline((prev) => !prev)}
           onToggleFacsimile={handleToggleFacsimile}
+          onToggleCharKeyboard={() => setShowCharKeyboard((prev) => !prev)}
           onOpenStats={() => setIsStatsOpen(true)}
           onImportDocument={() => void handleImport()}
           onOpenExport={() => setIsExportOpen(true)}

@@ -35,8 +35,10 @@ interface TeiCommandPaletteProps {
   snapshot: SelectionSnapshot | null;
   showOutline: boolean;
   showFacsimile: boolean;
+  showCharKeyboard: boolean;
   onToggleOutline: () => void;
   onToggleFacsimile: () => void;
+  onToggleCharKeyboard: () => void;
   onOpenStats: () => void;
   onImportDocument: () => void;
   onOpenExport: () => void;
@@ -51,8 +53,10 @@ export function TeiCommandPalette({
   snapshot,
   showOutline,
   showFacsimile,
+  showCharKeyboard,
   onToggleOutline,
   onToggleFacsimile,
+  onToggleCharKeyboard,
   onOpenStats,
   onImportDocument,
   onOpenExport,
@@ -257,6 +261,19 @@ export function TeiCommandPalette({
         run: onToggleFacsimile,
       },
       {
+        id: "view-char-keyboard",
+        label: showCharKeyboard
+          ? "Hide Special-Character Keyboard"
+          : "Show Special-Character Keyboard",
+        group: "Workspace",
+        description:
+          "Insert medieval, Greek, Semitic, diacritic, and custom Unicode glyphs",
+        keywords:
+          "special character virtual keyboard unicode glyph diacritic greek latin paleography hebrew symbol",
+        shortcut: "Ctrl+.",
+        run: onToggleCharKeyboard,
+      },
+      {
         id: "view-stats",
         label: "Document & Tag Statistics",
         group: "Workspace",
@@ -323,8 +340,10 @@ export function TeiCommandPalette({
     snapshot,
     showOutline,
     showFacsimile,
+    showCharKeyboard,
     onToggleOutline,
     onToggleFacsimile,
+    onToggleCharKeyboard,
     onOpenStats,
     onImportDocument,
     onOpenExport,
