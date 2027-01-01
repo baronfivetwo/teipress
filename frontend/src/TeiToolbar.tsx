@@ -34,14 +34,18 @@ interface TeiToolbarProps {
   onToggleTagLabels: () => void;
   showOutline: boolean;
   onToggleOutline: () => void;
+  showFacsimile: boolean;
+  onToggleFacsimile: () => void;
   onOpenPalette: () => void;
   fileName: string;
   isDirty: boolean;
   draftSavedAt: string | null;
   fileStatusMessage: string | null;
   onOpen: () => void;
+  onImport: () => void;
   onSave: () => void;
   onSaveAs: () => void;
+  onExport: () => void;
   onClose: () => void;
 }
 
@@ -55,14 +59,18 @@ export function TeiToolbar({
   onToggleTagLabels,
   showOutline,
   onToggleOutline,
+  showFacsimile,
+  onToggleFacsimile,
   onOpenPalette,
   fileName,
   isDirty,
   draftSavedAt,
   fileStatusMessage,
   onOpen,
+  onImport,
   onSave,
   onSaveAs,
+  onExport,
   onClose,
 }: TeiToolbarProps) {
   if (!view || !snapshot) return null;
@@ -100,6 +108,14 @@ export function TeiToolbar({
           </button>
           <button
             type="button"
+            className="tei-file-btn"
+            onClick={onImport}
+            title="Import Plain Text (.txt), Markdown (.md), or Word (.docx) into TEI"
+          >
+            Import…
+          </button>
+          <button
+            type="button"
             className={`tei-file-btn ${isDirty ? "tei-file-btn-primary" : ""}`}
             onClick={onSave}
             title="Save TEI XML file (Ctrl/Cmd+S)"
@@ -113,6 +129,14 @@ export function TeiToolbar({
             title="Save TEI XML as a new file (Ctrl/Cmd+Shift+S)"
           >
             Save As…
+          </button>
+          <button
+            type="button"
+            className="tei-file-btn"
+            onClick={onExport}
+            title="Preview Reading View (HTML / Print PDF), Markdown, or LaTeX export"
+          >
+            Export…
           </button>
           <button
             type="button"
@@ -226,6 +250,18 @@ export function TeiToolbar({
             title="Toggle Document Outline Navigator"
           >
             Outline
+          </button>
+          <button
+            type="button"
+            className={`tei-tag-btn ${showFacsimile ? "is-active" : ""}`}
+            aria-pressed={showFacsimile}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              onToggleFacsimile();
+            }}
+            title="Toggle Side-by-Side Facsimile Manuscript Viewer (<pb facs='…'/>)"
+          >
+            Facsimile
           </button>
           <button
             type="button"

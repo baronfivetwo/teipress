@@ -1,6 +1,7 @@
 import {
   isTauriDesktop,
   tauriOpenTeiFile,
+  tauriSaveExportFile,
   tauriSaveTeiFileAs,
   tauriWriteTeiFile,
 } from "./tauriBridge";
@@ -234,4 +235,52 @@ export async function openTeiFile(): Promise<OpenTeiFileResult> {
 
     input.click();
   });
+}
+
+export interface SaveExportFileOptions {
+  content: string;
+  suggestedName: string;
+  mimeType: string;
+  filterName: string;
+  extension: string;
+}
+
+export async function saveExportFile({
+  content,
+  suggestedName,
+  mimeType,
+  filterName,
+  extension,
+}: SaveExportFileOptions): Promise<string | null> {
+  if (isTauriDesktop()) {
+    const saved = await tauriSaveExportFile(
+      suggestedName,
+      filterName,
+      extension,
+      content
+    );
+    return saved ? saved.fileName : null;
+  }
+
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = suggestedName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return suggestedName;
+}
+
+export function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  return btoa(binary);
 }
