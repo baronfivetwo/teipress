@@ -34,7 +34,12 @@ interface TeiCommandPaletteProps {
   view: EditorView | null;
   snapshot: SelectionSnapshot | null;
   showOutline: boolean;
+  showFacsimile: boolean;
   onToggleOutline: () => void;
+  onToggleFacsimile: () => void;
+  onOpenStats: () => void;
+  onImportDocument: () => void;
+  onOpenExport: () => void;
   onToggleXmlPane: () => void;
   onEditRawXml: () => void;
   onSwitchTab: (tab: "manuscript" | "entities" | "header") => void;
@@ -45,7 +50,12 @@ export function TeiCommandPalette({
   view,
   snapshot,
   showOutline,
+  showFacsimile,
   onToggleOutline,
+  onToggleFacsimile,
+  onOpenStats,
+  onImportDocument,
+  onOpenExport,
   onToggleXmlPane,
   onEditRawXml,
   onSwitchTab,
@@ -236,6 +246,44 @@ export function TeiCommandPalette({
         run: onToggleOutline,
       },
       {
+        id: "view-facsimile",
+        label: showFacsimile
+          ? "Hide Facsimile Viewer"
+          : "Show Facsimile Viewer",
+        group: "Workspace",
+        description:
+          "View local manuscript scans or IIIF manifests side-by-side (<pb facs='…'/>)",
+        keywords: "facsimile image scan iiif pb manuscript viewer",
+        run: onToggleFacsimile,
+      },
+      {
+        id: "view-stats",
+        label: "Document & Tag Statistics",
+        group: "Workspace",
+        description:
+          "View word count, character count, structure counts, and TEI tag breakdown",
+        keywords: "statistics stats words count analytics tags",
+        run: onOpenStats,
+      },
+      {
+        id: "doc-import",
+        label: "Import Text / Markdown / DOCX…",
+        group: "Workspace",
+        description:
+          "Convert a .txt, .md, or .docx document into a TEI P5 manuscript",
+        keywords: "import docx word markdown txt convert",
+        run: onImportDocument,
+      },
+      {
+        id: "doc-export",
+        label: "Export & Reading View…",
+        group: "Workspace",
+        description:
+          "Preview typeset Reading View (HTML / Print PDF), Markdown, or LaTeX",
+        keywords: "export html pdf print markdown latex reading view",
+        run: onOpenExport,
+      },
+      {
         id: "view-xml-toggle",
         label: "Toggle XML Preview Pane",
         group: "Workspace",
@@ -274,7 +322,12 @@ export function TeiCommandPalette({
     view,
     snapshot,
     showOutline,
+    showFacsimile,
     onToggleOutline,
+    onToggleFacsimile,
+    onOpenStats,
+    onImportDocument,
+    onOpenExport,
     onToggleXmlPane,
     onEditRawXml,
     onSwitchTab,

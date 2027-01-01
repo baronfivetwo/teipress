@@ -93,6 +93,22 @@ export async function tauriWriteTeiFile(
   await invoke<void>("write_tei_file", { path, content });
 }
 
+export async function tauriSaveExportFile(
+  suggestedName: string,
+  filterName: string,
+  extension: string,
+  content: string
+): Promise<TauriSavedFile | null> {
+  const invoke = getTauriInvoke();
+  if (!invoke) return null;
+  return invoke<TauriSavedFile | null>("save_export_file_dialog", {
+    suggestedName,
+    filterName,
+    extension,
+    content,
+  });
+}
+
 export async function tauriQuitApp(): Promise<void> {
   const invoke = getTauriInvoke();
   if (!invoke) {

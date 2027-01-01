@@ -369,6 +369,40 @@ async fn write_tei_file(
 }
 
 #[tauri::command]
+async fn save_export_file_dialog(
+    window: tauri::WebviewWindow,
+    suggested_name: String,
+    filter_name: String,
+    extension: String,
+    content: String,
+) -> Result<Option<SavedFile>, String> {
+    let ext = extension.trim_start_matches('.').to_string();
+    let picked = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .set_title("Export Document")
+        .set_file_name(&suggested_name)
+        .add_filter(&filter_name, &[ext.as_str()])
+        .blocking_save_file();
+
+    let Some(file_path) = picked else {
+        return Ok(None);
+    };
+
+    let path = file_path
+        .into_path()
+        .map_err(|e| format!("Unsupported export path: {e}"))?;
+    std::fs::write(&path, content)
+        .map_err(|e| format!("Failed to save {}: {e}", path.display()))?;
+
+    Ok(Some(SavedFile {
+        file_name: display_file_name(&path),
+        path: path.to_string_lossy().into_owned(),
+    }))
+}
+
+#[tauri::command]
 fn quit_app(app: tauri::AppHandle, state: State<'_, BackendState>) {
     state.0.shutdown();
     app.exit(0);
@@ -389,6 +423,7 @@ pub fn run() {
             open_tei_file_dialog,
             save_tei_file_dialog,
             write_tei_file,
+            save_export_file_dialog,
             quit_app
         ])
         .build(tauri::generate_context!())
