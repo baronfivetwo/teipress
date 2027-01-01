@@ -1,0 +1,20 @@
+[package]
+name = "teipress"
+version = "1.0.0"
+description = "TeiPress — Scholarly TEI XML Word Processor and RelaxNG Schema Validator"
+authors = ["HDS"]
+license = "MIT"
+edition = "2021"
+
+[lib]
+name = "teipress_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"

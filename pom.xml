@@ -176,6 +176,96 @@
 	</build>
 
 	<profiles>
+		<!-- Stage trimmed JRE + Spring Boot fat JAR for Tauri desktop bundling: mvn clean verify -Ptauri-backend -DskipFrontend=true -->
+		<profile>
+			<id>tauri-backend</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-clean-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>clean-tauri-backend</id>
+								<phase>pre-integration-test</phase>
+								<goals>
+									<goal>clean</goal>
+								</goals>
+								<configuration>
+									<excludeDefaultDirectories>true</excludeDefaultDirectories>
+									<filesets>
+										<fileset>
+											<directory>${project.basedir}/src-tauri/resources/backend/jre</directory>
+										</fileset>
+										<fileset>
+											<directory>${project.basedir}/src-tauri/resources/backend</directory>
+											<includes>
+												<include>*.jar</include>
+											</includes>
+										</fileset>
+									</filesets>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-resources-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>stage-tauri-backend-jar</id>
+								<phase>integration-test</phase>
+								<goals>
+									<goal>copy-resources</goal>
+								</goals>
+								<configuration>
+									<outputDirectory>${project.basedir}/src-tauri/resources/backend</outputDirectory>
+									<resources>
+										<resource>
+											<directory>${project.build.directory}</directory>
+											<includes>
+												<include>${project.build.finalName}.jar</include>
+											</includes>
+											<filtering>false</filtering>
+										</resource>
+									</resources>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+
+					<plugin>
+						<groupId>org.codehaus.mojo</groupId>
+						<artifactId>exec-maven-plugin</artifactId>
+						<version>3.5.0</version>
+						<executions>
+							<execution>
+								<id>build-tauri-jre</id>
+								<phase>verify</phase>
+								<goals>
+									<goal>exec</goal>
+								</goals>
+								<configuration>
+									<executable>${java.home}/bin/jlink</executable>
+									<arguments>
+										<argument>--add-modules</argument>
+										<argument>${jlink.modules}</argument>
+										<argument>--strip-debug</argument>
+										<argument>--no-man-pages</argument>
+										<argument>--no-header-files</argument>
+										<argument>--compress=zip-6</argument>
+										<argument>--output</argument>
+										<argument>${project.basedir}/src-tauri/resources/backend/jre</argument>
+									</arguments>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+
 		<!-- Build self-contained native distribution: mvn clean verify -Pdist -->
 		<profile>
 			<id>dist</id>

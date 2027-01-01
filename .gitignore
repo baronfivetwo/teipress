@@ -17,6 +17,12 @@ replay_pid*
 *.hprof
 *.jfr
 
+### Tauri Desktop Shell ###
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/backend/*
+!src-tauri/resources/backend/.gitkeep
+
 ### Distribution & Installer Artifacts (jlink / jpackage) ###
 custom-jre/
 jpackage-input/

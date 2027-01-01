@@ -12,10 +12,12 @@ cache:
     files:
       - pom.xml
       - frontend/package-lock.json
+      - src-tauri/Cargo.toml
   paths:
     - .m2/repository/
     - frontend/node/
     - frontend/node_modules/
+    - src-tauri/target/
 
 # Runs on every branch push / merge request
 build-and-test:
@@ -29,7 +31,7 @@ build-and-test:
     - ./mvnw -B clean verify
     - PATH="$PWD/frontend/node:$PATH" npm --prefix frontend run lint
 
-# Runs automatically on v* tags, or manually on any branch to test .deb builds
+# Runs automatically on v* tags, or manually on any branch to test Tauri .deb builds
 package-deb:
   stage: package
   image: eclipse-temurin:21-jdk
@@ -38,19 +40,30 @@ package-deb:
     - when: manual
       allow_failure: true
   before_script:
-    - apt-get update && apt-get install -y --no-install-recommends fakeroot binutils
+    - |
+      apt-get update && apt-get install -y --no-install-recommends \
+        build-essential curl pkg-config libssl-dev patchelf \
+        libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+    - |
+      if [ ! -x "$HOME/.cargo/bin/cargo" ]; then
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+      fi
   script:
     - |
+      export PATH="$HOME/.cargo/bin:$PWD/frontend/node:$PATH"
       if [ -n "$CI_COMMIT_TAG" ]; then
         FULL_VERSION="${CI_COMMIT_TAG#v}"
       else
         FULL_VERSION="1.0.0-SNAPSHOT"
       fi
-      JPACKAGE_VERSION="${FULL_VERSION%%-*}"
-      echo "Building TeiPress Linux .deb: revision=${FULL_VERSION}, jpackage=${JPACKAGE_VERSION}"
-      ./mvnw -B clean verify -Pdist-deb \
-        -Drevision="${FULL_VERSION}" \
-        -Djpackage.appVersion="${JPACKAGE_VERSION}"
+      APP_VERSION="${FULL_VERSION%%-*}"
+      echo "Building TeiPress Linux Tauri .deb: revision=${FULL_VERSION}, appVersion=${APP_VERSION}"
+      ./mvnw -B clean verify -Ptauri-backend -Drevision="${FULL_VERSION}"
+      VITE_APP_VERSION="${FULL_VERSION}" npx --yes @tauri-apps/cli@2 build \
+        --bundles deb \
+        --config "{\"version\":\"${APP_VERSION}\"}"
+      mkdir -p target/dist
+      cp src-tauri/target/release/bundle/deb/*.deb target/dist/
       ls -la target/dist/
   artifacts:
     name: "teipress-linux-${CI_COMMIT_REF_SLUG}"
@@ -59,7 +72,7 @@ package-deb:
       - target/dist/*.deb
       - target/teipress.jar
 
-# Runs on a Windows GitLab Runner (tagged "windows") using the PowerShell shell executor
+# Runs on a Windows GitLab Runner (tagged "windows") using PowerShell (requires JDK 21, Node 22, Rust)
 package-msi:
   stage: package
   tags:
@@ -70,29 +83,33 @@ package-msi:
       files:
         - pom.xml
         - frontend/package-lock.json
+        - src-tauri/Cargo.toml
     paths:
       - .m2/repository/
       - frontend/node/
       - frontend/node_modules/
+      - src-tauri/target/
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+/'
     - when: manual
       allow_failure: true
   script:
     - |
-      if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
-        $wixBin = Get-ChildItem "C:\Program Files (x86)\WiX Toolset v3*\bin" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
-        if ($wixBin) { $env:Path = "$wixBin;$env:Path" }
-      }
+      $env:Path = "$env:USERPROFILE\.cargo\bin;$PWD\frontend\node;$env:Path"
       if ($env:CI_COMMIT_TAG) {
         $fullVersion = $env:CI_COMMIT_TAG.TrimStart("v")
       } else {
         $fullVersion = "1.0.0-SNAPSHOT"
       }
-      $jpackageVersion = ($fullVersion -split "-")[0]
-      Write-Host "Building TeiPress Windows .msi: revision=$fullVersion, jpackage=$jpackageVersion"
-      .\mvnw.cmd -B clean verify -Pdist-msi "-Drevision=$fullVersion" "-Djpackage.appVersion=$jpackageVersion"
+      $appVersion = ($fullVersion -split "-")[0]
+      Write-Host "Building TeiPress Windows Tauri .msi: revision=$fullVersion, appVersion=$appVersion"
+      .\mvnw.cmd -B clean verify -Ptauri-backend "-Drevision=$fullVersion"
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      $env:VITE_APP_VERSION = $fullVersion
+      npx --yes @tauri-apps/cli@2 build --bundles msi --config "{`"version`":`"$appVersion`"}"
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      New-Item -ItemType Directory -Force -Path target\dist | Out-Null
+      Copy-Item src-tauri\target\release\bundle\msi\*.msi target\dist\
       Get-ChildItem target\dist\
   artifacts:
     name: "teipress-windows-${CI_COMMIT_REF_SLUG}"

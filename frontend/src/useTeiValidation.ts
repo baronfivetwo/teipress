@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { buildApiUrl } from "./tauriBridge";
 
 export interface ValidationIssue {
   line: number;
@@ -35,7 +36,8 @@ export function useTeiValidation(
     const timer = window.setTimeout(async () => {
       setIsValidating(true);
       try {
-        const res = await fetch(endpoint, {
+        const url = await buildApiUrl(endpoint);
+        const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ xml, schemaId }),

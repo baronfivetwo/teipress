@@ -1,3 +1,10 @@
+import {
+  isTauriDesktop,
+  tauriOpenTeiFile,
+  tauriSaveTeiFileAs,
+  tauriWriteTeiFile,
+} from "./tauriBridge";
+
 interface WritableFileStream {
   write(data: string | Blob): Promise<void>;
   close(): Promise<void>;
@@ -5,8 +12,9 @@ interface WritableFileStream {
 
 export interface TeiFileHandle {
   readonly name: string;
-  getFile(): Promise<File>;
-  createWritable(): Promise<WritableFileStream>;
+  readonly tauriPath?: string;
+  getFile?: () => Promise<File>;
+  createWritable?: () => Promise<WritableFileStream>;
 }
 
 interface FilePickerAcceptType {
@@ -79,19 +87,48 @@ export async function saveTeiFile({
   forceSaveAs = false,
 }: SaveTeiFileOptions): Promise<SaveTeiFileResult> {
   const content = formatXmlForFile(xml);
+
+  if (isTauriDesktop()) {
+    if (!forceSaveAs && existingHandle?.tauriPath) {
+      await tauriWriteTeiFile(existingHandle.tauriPath, content);
+      return {
+        handle: existingHandle,
+        fileName: existingHandle.name,
+        cancelled: false,
+      };
+    }
+
+    const saved = await tauriSaveTeiFileAs(
+      ensureXmlExtension(fileName),
+      content
+    );
+    if (!saved) {
+      return {
+        handle: existingHandle,
+        fileName,
+        cancelled: true,
+      };
+    }
+    return {
+      handle: { name: saved.fileName, tauriPath: saved.path },
+      fileName: saved.fileName,
+      cancelled: false,
+    };
+  }
+
   const pickerWindow = window as WindowWithFilePickers;
 
   if (typeof pickerWindow.showSaveFilePicker === "function") {
     try {
       const handle =
-        !forceSaveAs && existingHandle
+        !forceSaveAs && existingHandle?.createWritable
           ? existingHandle
           : await pickerWindow.showSaveFilePicker({
               suggestedName: ensureXmlExtension(fileName),
               types: TEI_FILE_TYPES,
             });
 
-      const writable = await handle.createWritable();
+      const writable = await handle.createWritable!();
       await writable.write(content);
       await writable.close();
 
@@ -134,6 +171,19 @@ export interface OpenTeiFileResult {
 }
 
 export async function openTeiFile(): Promise<OpenTeiFileResult> {
+  if (isTauriDesktop()) {
+    const opened = await tauriOpenTeiFile();
+    if (!opened) {
+      return { xml: "", fileName: "", handle: null, cancelled: true };
+    }
+    return {
+      xml: opened.content,
+      fileName: opened.fileName,
+      handle: { name: opened.fileName, tauriPath: opened.path },
+      cancelled: false,
+    };
+  }
+
   const pickerWindow = window as WindowWithFilePickers;
 
   if (typeof pickerWindow.showOpenFilePicker === "function") {
@@ -142,7 +192,7 @@ export async function openTeiFile(): Promise<OpenTeiFileResult> {
         multiple: false,
         types: TEI_FILE_TYPES,
       });
-      const file = await handle.getFile();
+      const file = await handle.getFile!();
       const xml = await file.text();
       return {
         xml,
