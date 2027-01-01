@@ -54,6 +54,11 @@ import { TeiStatsModal } from "./TeiStatsModal";
 import { computeDocumentStats } from "./statsUtils";
 import { buildApiUrl, confirmAction } from "./tauriBridge";
 import {
+  loadDocumentDirection,
+  saveDocumentDirection,
+  type DocumentDirection,
+} from "./bidiUtils";
+import {
   clearRecoveryDraft,
   loadRecoveryDraft,
   saveRecoveryDraft,
@@ -163,6 +168,14 @@ export function TeiEditor({
   const [showOutline, setShowOutline] = useState(true);
   const [showFacsimile, setShowFacsimile] = useState(false);
   const [showCharKeyboard, setShowCharKeyboard] = useState(false);
+  const [docDirection, setDocDirection] = useState<DocumentDirection>(() =>
+    loadDocumentDirection()
+  );
+
+  const handleChangeDocDirection = useCallback((next: DocumentDirection) => {
+    setDocDirection(next);
+    saveDocumentDirection(next);
+  }, []);
   const [importedFacsimileDeck, setImportedFacsimileDeck] = useState<{
     key: number;
     title: string;
@@ -947,6 +960,8 @@ export function TeiEditor({
         onToggleFacsimile={handleToggleFacsimile}
         showCharKeyboard={showCharKeyboard}
         onToggleCharKeyboard={() => setShowCharKeyboard((prev) => !prev)}
+        docDirection={docDirection}
+        onChangeDocDirection={handleChangeDocDirection}
         onOpenPalette={() => setIsPaletteOpen(true)}
         fileName={fileName}
         isDirty={isDirty}
@@ -1077,7 +1092,8 @@ export function TeiEditor({
           )}
           <div
             ref={editorHostRef}
-            className={`tei-editor-canvas ${wrapClass} ${showTagLabels ? "tei-show-labels" : ""}`}
+            dir={docDirection === "auto" ? undefined : docDirection}
+            className={`tei-editor-canvas ${wrapClass} is-dir-${docDirection} ${showTagLabels ? "tei-show-labels" : ""}`}
           />
           {!hasRightRail && (
             <TeiAttributeInspector
@@ -1232,9 +1248,11 @@ export function TeiEditor({
           showOutline={showOutline}
           showFacsimile={showFacsimile}
           showCharKeyboard={showCharKeyboard}
+          docDirection={docDirection}
           onToggleOutline={() => setShowOutline((prev) => !prev)}
           onToggleFacsimile={handleToggleFacsimile}
           onToggleCharKeyboard={() => setShowCharKeyboard((prev) => !prev)}
+          onChangeDocDirection={handleChangeDocDirection}
           onOpenStats={() => setIsStatsOpen(true)}
           onImportDocument={() => void handleImport()}
           onOpenExport={() => setIsExportOpen(true)}

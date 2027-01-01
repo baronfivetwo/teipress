@@ -52,6 +52,7 @@ const IMPORT_FILE_TYPES: FilePickerAcceptType[] = [
     accept: {
       "text/plain": [".txt"],
       "text/markdown": [".md", ".markdown"],
+      "application/x-tex": [".tex", ".latex"],
       "application/xml": [".xml"],
       "application/zip": [".zip"],
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
@@ -365,7 +366,7 @@ export async function pickImportDocument(): Promise<PickedImportPayload> {
     const input = document.createElement("input");
     input.type = "file";
     input.accept =
-      ".txt,.md,.markdown,.docx,.xml,.zip,text/plain,text/markdown,application/xml,text/xml,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+      ".txt,.md,.markdown,.tex,.latex,.docx,.xml,.zip,text/plain,text/markdown,application/x-tex,text/x-tex,application/xml,text/xml,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
     input.addEventListener("change", async () => {
       const file = input.files?.[0];

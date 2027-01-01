@@ -337,4 +337,141 @@ class TeiConversionServiceTests {
         assertThat(zipRes.facsimileImages().get(0).mimeType()).isEqualTo("image/png");
         assertThat(validator.validate(zipRes.xml(), "tei_all").valid()).isTrue();
     }
+
+    @Test
+    void detectsRtlInPageXmlImportAndExportsRtlHtmlAndLatex(@TempDir Path tempDir) throws Exception {
+        TeiValidationService validator = new TeiValidationService(tempDir.toString());
+        validator.init();
+
+        String hebrewPageXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15">
+              <Page imageFilename="ms_heb_1r.png" imageWidth="800" imageHeight="1200">
+                <TextRegion id="r1" type="heading">
+                  <TextLine id="l1"><TextEquiv><Unicode>בראשית</Unicode></TextEquiv></TextLine>
+                </TextRegion>
+                <TextRegion id="r2" type="paragraph">
+                  <TextLine id="l2"><TextEquiv><Unicode>בראשית ברא אלהים את השמים ואת הארץ</Unicode></TextEquiv></TextLine>
+                </TextRegion>
+              </Page>
+            </PcGts>
+            """;
+
+        ImportResponse rtlImport = conversionService.importToTei(
+            new ImportRequest("ms_heb_1r.xml", hebrewPageXml, null)
+        );
+        assertThat(rtlImport.xml()).contains("<text xml:lang=\"he\">");
+        assertThat(rtlImport.xml()).contains("<language ident=\"he\">Hebrew</language>");
+        assertThat(validator.validate(rtlImport.xml(), "tei_all").valid()).isTrue();
+
+        ExportResponse rtlHtml = conversionService.exportFromTei(new ExportRequest(rtlImport.xml(), "html"));
+        assertThat(rtlHtml.content()).contains("<html lang=\"he\" dir=\"rtl\">");
+        assertThat(rtlHtml.content()).contains("border-inline-start");
+        assertThat(rtlHtml.content()).contains("unicode-bidi: isolate");
+
+        String bilingualTei = """
+            <TEI xmlns="http://www.tei-c.org/ns/1.0">
+              <teiHeader>
+                <fileDesc>
+                  <titleStmt><title>Bilingual Gloss</title></titleStmt>
+                  <publicationStmt><p>Test</p></publicationStmt>
+                  <sourceDesc><p>Born digital</p></sourceDesc>
+                </fileDesc>
+              </teiHeader>
+              <text>
+                <body>
+                  <div type="section">
+                    <p>תסש ול דתכ זותכ</p>
+                    <p>The Hebrew word <foreign xml:lang="he">שלום</foreign> means peace.</p>
+                  </div>
+                </body>
+              </text>
+            </TEI>
+            """;
+
+        ExportResponse biHtml = conversionService.exportFromTei(new ExportRequest(bilingualTei, "html"));
+        assertThat(biHtml.content()).contains("<em class=\"tei-foreign\" lang=\"he\" dir=\"rtl\">שלום</em>");
+
+        ExportResponse biLatex = conversionService.exportFromTei(new ExportRequest(bilingualTei, "latex"));
+        assertThat(biLatex.content()).contains("\\usepackage{polyglossia}");
+        assertThat(biLatex.content()).contains("\\setotherlanguage{hebrew}");
+        assertThat(biLatex.content()).contains("\\begin{hebrew}\nתסש ול דתכ זותכ\n\\end{hebrew}");
+        assertThat(biLatex.content()).contains("\\texthebrew{שלום}");
+        assertThat(biLatex.content()).contains("\n\\end{document}\n");
+
+        // Round-trip our exported bilingual LaTeX back into valid TEI P5
+        ImportResponse roundTripped = conversionService.importToTei(
+            new ImportRequest("bilingual.tex", biLatex.content(), null)
+        );
+        assertThat(roundTripped.sourceFormat()).isEqualTo("latex");
+        assertThat(roundTripped.xml()).contains("<title>Bilingual Gloss</title>");
+        assertThat(roundTripped.xml()).contains("<p xml:lang=\"he\">תסש ול דתכ זותכ</p>");
+        assertThat(roundTripped.xml()).contains("<foreign xml:lang=\"he\">שלום</foreign>");
+        assertThat(validator.validate(roundTripped.xml(), "tei_all").valid()).isTrue();
+    }
+
+    @Test
+    void importsFullLatexDocumentIntoValidTei(@TempDir Path tempDir) throws Exception {
+        TeiValidationService validator = new TeiValidationService(tempDir.toString());
+        validator.init();
+
+        String tex = """
+            \\documentclass[11pt]{article}
+            % Comment line should be ignored
+            \\title{Letters \\& Notes}
+            \\author{H. Melville}
+            \\begin{document}
+            \\maketitle
+
+            \\section{Chapter One}
+
+            First paragraph with \\textbf{bold}, \\emph{italic}, \\sout{struck}, and a footnote.\\footnote{Editorial note.}
+            \\marginpar{[p. 4]} Second sentence\\\\after line break.
+
+            \\begin{quote}
+            Call me Ishmael.
+            \\end{quote}
+
+            \\begin{verse}
+            Line one of verse \\\\
+            Line two of verse \\\\
+            \\end{verse}
+
+            \\begin{itemize}
+              \\item First item
+              \\item Second item
+            \\end{itemize}
+
+            \\begin{center}
+            \\begin{tabular}{ll}
+            \\toprule
+            \\textbf{Folio} & \\textbf{Script} \\\\
+            \\midrule
+            1r & Hebrew \\\\
+            \\bottomrule
+            \\end{tabular}
+            \\end{center}
+            \\end{document}
+            """;
+
+        ImportResponse imported = conversionService.importToTei(
+            new ImportRequest("letters.tex", tex, null)
+        );
+        assertThat(imported.sourceFormat()).isEqualTo("latex");
+        assertThat(imported.suggestedFileName()).isEqualTo("letters.tei.xml");
+        assertThat(imported.xml()).contains("<title>Letters &amp; Notes</title>");
+        assertThat(imported.xml()).contains("<author>H. Melville</author>");
+        assertThat(imported.xml()).contains("<head>Chapter One</head>");
+        assertThat(imported.xml()).contains("<hi rend=\"bold\">bold</hi>");
+        assertThat(imported.xml()).contains("<hi rend=\"italic\">italic</hi>");
+        assertThat(imported.xml()).contains("<del>struck</del>");
+        assertThat(imported.xml()).contains("<note place=\"foot\">Editorial note.</note>");
+        assertThat(imported.xml()).contains("<pb n=\"4\"/>");
+        assertThat(imported.xml()).contains("<lb/>");
+        assertThat(imported.xml()).contains("<quote>Call me Ishmael.</quote>");
+        assertThat(imported.xml()).contains("<lg type=\"stanza\"><l>Line one of verse</l><l>Line two of verse</l></lg>");
+        assertThat(imported.xml()).contains("<list type=\"bulleted\"><item>First item</item><item>Second item</item></list>");
+        assertThat(imported.xml()).contains("<row role=\"label\"><cell><hi rend=\"bold\">Folio</hi></cell>");
+        assertThat(validator.validate(imported.xml(), "tei_all").valid()).isTrue();
+    }
 }

@@ -77,6 +77,7 @@ function XmlEditArea({
       )}
       <textarea
         className="tei-xml-edit-textarea"
+        dir="ltr"
         rows={layout === "side" ? 24 : 16}
         spellCheck={false}
         aria-label="Editable raw TEI XML"
@@ -268,7 +269,7 @@ export function TeiXmlPane({
                   <span className="tei-xml-gutter" aria-hidden="true">
                     {isErr ? `⚠ ${lineNumber}` : lineNumber}
                   </span>
-                  <span className="tei-xml-line-content">
+                  <span className="tei-xml-line-content" dir="ltr">
                     {renderHighlightedTokens(line, highlight)}
                   </span>
                 </div>

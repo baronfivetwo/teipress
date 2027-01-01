@@ -702,6 +702,8 @@ final class AltoPageImportParser {
             sections.add(current);
         }
 
+        String detectedRtlLang = detectRtlLanguageFromPages(pages);
+
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         sb.append("<TEI xmlns=\"").append(TEI_NS).append("\">\n");
@@ -720,8 +722,21 @@ final class AltoPageImportParser {
         sb.append("        <p>").append(escapeXml(sourceDesc)).append("</p>\n");
         sb.append("      </sourceDesc>\n");
         sb.append("    </fileDesc>\n");
+        if (!detectedRtlLang.isBlank()) {
+            sb.append("    <profileDesc>\n");
+            sb.append("      <langUsage>\n");
+            sb.append("        <language ident=\"").append(escapeXml(detectedRtlLang)).append("\">")
+                .append(escapeXml(rtlLanguageDisplayName(detectedRtlLang)))
+                .append("</language>\n");
+            sb.append("      </langUsage>\n");
+            sb.append("    </profileDesc>\n");
+        }
         sb.append("  </teiHeader>\n");
-        sb.append("  <text>\n");
+        if (!detectedRtlLang.isBlank()) {
+            sb.append("  <text xml:lang=\"").append(escapeXml(detectedRtlLang)).append("\">\n");
+        } else {
+            sb.append("  <text>\n");
+        }
         sb.append("    <body>\n");
 
         for (SectionDraft section : sections) {
@@ -743,6 +758,32 @@ final class AltoPageImportParser {
         sb.append("  </text>\n");
         sb.append("</TEI>\n");
         return sb.toString();
+    }
+
+    private static String detectRtlLanguageFromPages(List<ParsedPage> pages) {
+        StringBuilder sample = new StringBuilder();
+        for (ParsedPage page : pages) {
+            for (ParsedRegion region : page.regions()) {
+                for (String line : region.lines()) {
+                    sample.append(line).append(' ');
+                }
+            }
+        }
+        String text = sample.toString();
+        if (!TeiConversionService.isPredominantlyRtl(text)) {
+            return "";
+        }
+        return TeiConversionService.detectPrimaryRtlLang(text);
+    }
+
+    private static String rtlLanguageDisplayName(String langCode) {
+        return switch (langCode) {
+            case "he" -> "Hebrew";
+            case "ar" -> "Arabic";
+            case "syr" -> "Syriac / Aramaic";
+            case "arc" -> "Imperial Aramaic";
+            default -> langCode;
+        };
     }
 
     private static String buildPbTag(String pageNumber, String facsRef) {

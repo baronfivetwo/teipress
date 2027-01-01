@@ -1797,13 +1797,56 @@
 .tei-editor-canvas.tei-wrap-120 .ProseMirror {
   box-sizing: border-box;
   max-width: min(100%, calc(120ch + 19px));
-  padding-right: 18px;
-  border-right: 1px dashed var(--tei-border);
+  padding-inline-end: 18px;
+  border-inline-end: 1px dashed var(--tei-border);
+}
+
+/* Explicit document direction overrides (BiDi Auto uses per-block dir="auto" + @xml:lang) */
+.tei-editor-canvas.is-dir-rtl .ProseMirror,
+.tei-editor-canvas.is-dir-rtl [data-tei-tag="div"],
+.tei-editor-canvas.is-dir-rtl [data-tei-tag="head"],
+.tei-editor-canvas.is-dir-rtl [data-tei-tag="p"],
+.tei-editor-canvas.is-dir-rtl blockquote[data-tei-tag="quote"],
+.tei-editor-canvas.is-dir-rtl [data-tei-tag="l"],
+.tei-editor-canvas.is-dir-rtl [data-tei-tag="item"],
+.tei-editor-canvas.is-dir-rtl [data-tei-tag="cell"],
+.tei-editor-canvas.is-dir-rtl [data-tei-tag="speaker"] {
+  direction: rtl;
+  unicode-bidi: isolate;
+  text-align: right;
+}
+
+.tei-editor-canvas.is-dir-ltr .ProseMirror,
+.tei-editor-canvas.is-dir-ltr [data-tei-tag="div"],
+.tei-editor-canvas.is-dir-ltr [data-tei-tag="head"],
+.tei-editor-canvas.is-dir-ltr [data-tei-tag="p"],
+.tei-editor-canvas.is-dir-ltr blockquote[data-tei-tag="quote"],
+.tei-editor-canvas.is-dir-ltr [data-tei-tag="l"],
+.tei-editor-canvas.is-dir-ltr [data-tei-tag="item"],
+.tei-editor-canvas.is-dir-ltr [data-tei-tag="cell"],
+.tei-editor-canvas.is-dir-ltr [data-tei-tag="speaker"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+
+.tei-editor-canvas.is-dir-auto [data-tei-tag="p"][dir="rtl"],
+.tei-editor-canvas.is-dir-auto [data-tei-tag="div"][dir="rtl"] [data-tei-tag="p"]:not([dir="ltr"]),
+.tei-editor-canvas.is-dir-auto [data-tei-tag="div"][dir="rtl"] [data-tei-tag="head"] {
+  direction: rtl;
+  unicode-bidi: isolate;
+  text-align: right;
+}
+
+.tei-editor-canvas.is-dir-auto [data-tei-tag="p"][dir="ltr"] {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
 }
 
 .tei-editor-canvas [data-tei-tag="div"] {
-  border-left: 2px solid var(--tei-border-subtle);
-  padding-left: 16px;
+  border-inline-start: 2px solid var(--tei-border-subtle);
+  padding-inline-start: 16px;
   margin-bottom: 1.5rem;
   position: relative;
 }
@@ -1816,6 +1859,8 @@
   letter-spacing: 0.02em;
   color: var(--tei-text-muted);
   margin-bottom: 6px;
+  direction: ltr;
+  text-align: start;
 }
 
 .tei-editor-canvas [data-tei-tag="head"] {
@@ -1840,23 +1885,25 @@
   font-style: italic;
   color: var(--tei-text-faint);
   pointer-events: none;
-  float: left;
+  float: inline-start;
   height: 0;
 }
 
 .tei-editor-canvas blockquote[data-tei-tag="quote"] {
-  margin: 1rem 0 1rem 1rem;
+  margin-block: 1rem;
+  margin-inline: 1rem 0;
   padding: 8px 16px;
-  border-left: 2px solid var(--tei-quote-border);
+  border-inline-start: 2px solid var(--tei-quote-border);
   background: var(--tei-quote-bg);
   font-style: italic;
   line-height: 1.7;
 }
 
 .tei-editor-canvas [data-tei-tag="lg"] {
-  margin: 1rem 0 1rem 1rem;
+  margin-block: 1rem;
+  margin-inline: 1rem 0;
   padding: 8px 16px;
-  border-left: 2px dashed var(--tei-lg-border);
+  border-inline-start: 2px dashed var(--tei-lg-border);
   background: var(--tei-lg-bg);
 }
 
@@ -1868,28 +1915,29 @@
 /* Structural Blocks: <list>, <table>, <sp> */
 .tei-editor-canvas ul[data-tei-tag="list"] {
   margin: 0.9rem 0;
-  padding-left: 1.5rem;
+  padding-inline-start: 1.5rem;
   list-style-type: none;
 }
 
 .tei-editor-canvas ul[data-tei-tag="list"][data-type="bulleted"] {
   list-style-type: disc;
-  padding-left: 1.8rem;
+  padding-inline-start: 1.8rem;
 }
 
 .tei-editor-canvas ul[data-tei-tag="list"][data-type="ordered"] {
   list-style-type: decimal;
-  padding-left: 1.8rem;
+  padding-inline-start: 1.8rem;
 }
 
 .tei-editor-canvas ul[data-tei-tag="list"][data-type="gloss"] {
   list-style-type: square;
-  padding-left: 1.8rem;
+  padding-inline-start: 1.8rem;
 }
 
 .tei-editor-canvas ul[data-tei-tag="list"] > [data-tei-tag="head"] {
   font-size: 1.15rem;
-  margin: 0 0 0.45rem -1rem;
+  margin-block: 0 0.45rem;
+  margin-inline: -1rem 0;
 }
 
 .tei-editor-canvas li[data-tei-tag="item"] {
@@ -1910,6 +1958,7 @@
   padding: 6px 10px;
   min-width: 64px;
   vertical-align: top;
+  text-align: start;
   line-height: 1.5;
 }
 
@@ -1922,9 +1971,10 @@
 .tei-editor-canvas div[data-tei-tag="sp"] {
   margin: 1rem 0;
   padding: 8px 16px;
-  border-left: 3px solid var(--tei-sp-border);
+  border-inline-start: 3px solid var(--tei-sp-border);
   background: var(--tei-sp-bg);
-  border-radius: 0 4px 4px 0;
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
 }
 
 .tei-editor-canvas div[data-tei-tag="sp"][data-who]::before {
@@ -1934,6 +1984,8 @@
   font-size: 0.68rem;
   color: var(--tei-text-muted);
   margin-bottom: 4px;
+  direction: ltr;
+  text-align: start;
 }
 
 .tei-editor-canvas div[data-tei-tag="speaker"] {
@@ -1955,8 +2007,13 @@
   text-transform: none;
   color: var(--tei-text-faint);
   pointer-events: none;
-  float: left;
+  float: inline-start;
   height: 0;
+}
+
+/* Isolate inline TEI spans for clean bidirectional (LTR + RTL) rendering */
+.tei-editor-canvas span[data-tei-tag] {
+  unicode-bidi: isolate;
 }
 
 /* Inline TEI Marks — Distinct non-color border styles + optional micro-tag labels */
@@ -1972,8 +2029,9 @@
   font-family: var(--font-mono);
   font-size: 0.66rem;
   color: var(--tei-pers-label);
-  margin-left: 4px;
+  margin-inline-start: 4px;
   vertical-align: super;
+  unicode-bidi: isolate;
 }
 
 .tei-editor-canvas [data-tei-tag="placeName"] {
@@ -1988,8 +2046,9 @@
   font-family: var(--font-mono);
   font-size: 0.66rem;
   color: var(--tei-place-label);
-  margin-left: 4px;
+  margin-inline-start: 4px;
   vertical-align: super;
+  unicode-bidi: isolate;
 }
 
 .tei-editor-canvas [data-tei-tag="orgName"] {
@@ -2004,8 +2063,9 @@
   font-family: var(--font-mono);
   font-size: 0.66rem;
   color: var(--tei-org-label);
-  margin-left: 4px;
+  margin-inline-start: 4px;
   vertical-align: super;
+  unicode-bidi: isolate;
 }
 
 .tei-editor-canvas [data-tei-tag="date"] {
@@ -2020,8 +2080,9 @@
   font-family: var(--font-mono);
   font-size: 0.66rem;
   color: var(--tei-date-label);
-  margin-left: 4px;
+  margin-inline-start: 4px;
   vertical-align: super;
+  unicode-bidi: isolate;
 }
 
 .tei-editor-canvas [data-tei-tag="hi"][data-rend="italic"] {
@@ -2058,13 +2119,18 @@
   border-radius: 3px;
 }
 
+.tei-editor-canvas [data-tei-tag="foreign"][dir="rtl"] {
+  font-style: normal;
+}
+
 .tei-editor-canvas [data-tei-tag="foreign"][data-xml-lang]::after {
   content: attr(data-xml-lang);
   font-family: var(--font-mono);
   font-size: 0.66rem;
   color: var(--tei-foreign-label);
-  margin-left: 4px;
+  margin-inline-start: 4px;
   vertical-align: super;
+  unicode-bidi: isolate;
 }
 
 .tei-editor-canvas [data-tei-tag="term"] {
@@ -2096,8 +2162,9 @@
   font-style: normal;
   font-size: 0.66rem;
   color: var(--tei-text-muted);
-  margin-left: 4px;
+  margin-inline-start: 4px;
   vertical-align: super;
+  unicode-bidi: isolate;
 }
 
 /* Editorial & Textual-Criticism Inline Marks */
@@ -2113,8 +2180,9 @@
   font-family: var(--font-mono);
   font-size: 0.64rem;
   color: var(--tei-add-label);
-  margin-left: 4px;
+  margin-inline-start: 4px;
   vertical-align: super;
+  unicode-bidi: isolate;
 }
 
 .tei-editor-canvas span[data-tei-tag="del"] {
@@ -2139,8 +2207,9 @@
   font-family: var(--font-mono);
   font-size: 0.64rem;
   color: var(--tei-unclear-label);
-  margin-left: 4px;
+  margin-inline-start: 4px;
   vertical-align: super;
+  unicode-bidi: isolate;
 }
 
 /* Color-blind-friendly inline tag micro-labels (toggled via "Tag labels") */
@@ -2155,11 +2224,12 @@
   letter-spacing: 0.02em;
   text-transform: uppercase;
   padding: 0 4px;
-  margin-right: 4px;
+  margin-inline-end: 4px;
   border-radius: 3px;
   border: 1px solid currentColor;
   vertical-align: 0.12em;
   opacity: 0.9;
+  unicode-bidi: isolate;
 }
 
 .tei-editor-canvas.tei-show-labels span[data-tei-tag="add"]::before {
@@ -2666,37 +2736,46 @@
 
 .tei-xml-line-content {
   white-space: pre;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 
 /* Color-blind-safe Okabe-Ito XML syntax highlighting on dark archival code surface */
 .tei-xml-tok-punct {
   color: #9e9488;
+  unicode-bidi: isolate;
 }
 
 .tei-xml-tok-tag {
   color: #56B4E9;
   font-weight: 600;
+  unicode-bidi: isolate;
 }
 
 .tei-xml-tok-attr {
   color: #E69F00;
+  unicode-bidi: isolate;
 }
 
 .tei-xml-tok-value {
   color: #52d6a9;
+  unicode-bidi: isolate;
 }
 
 .tei-xml-tok-comment {
   color: #8f867c;
   font-style: italic;
+  unicode-bidi: isolate;
 }
 
 .tei-xml-tok-pi {
   color: #e096bf;
+  unicode-bidi: isolate;
 }
 
 .tei-xml-tok-text {
   color: var(--tei-xml-text);
+  unicode-bidi: isolate;
 }
 
 .tei-xml-preview.tei-wrap-120 .tei-xml-line-content {

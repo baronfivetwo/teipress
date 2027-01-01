@@ -15,6 +15,7 @@ import {
   toggleTeiBlockType,
   toggleTeiMark,
 } from "./teiCommands";
+import type { DocumentDirection } from "./bidiUtils";
 
 interface PaletteCommand {
   id: string;
@@ -36,9 +37,11 @@ interface TeiCommandPaletteProps {
   showOutline: boolean;
   showFacsimile: boolean;
   showCharKeyboard: boolean;
+  docDirection: DocumentDirection;
   onToggleOutline: () => void;
   onToggleFacsimile: () => void;
   onToggleCharKeyboard: () => void;
+  onChangeDocDirection: (dir: DocumentDirection) => void;
   onOpenStats: () => void;
   onImportDocument: () => void;
   onOpenExport: () => void;
@@ -54,9 +57,11 @@ export function TeiCommandPalette({
   showOutline,
   showFacsimile,
   showCharKeyboard,
+  docDirection,
   onToggleOutline,
   onToggleFacsimile,
   onToggleCharKeyboard,
+  onChangeDocDirection,
   onOpenStats,
   onImportDocument,
   onOpenExport,
@@ -274,6 +279,36 @@ export function TeiCommandPalette({
         run: onToggleCharKeyboard,
       },
       {
+        id: "dir-auto",
+        label: "Text Direction: Auto (BiDi)",
+        group: "Workspace",
+        description:
+          "Detect LTR or RTL automatically per paragraph and @xml:lang",
+        keywords: "direction bidi auto rtl ltr hebrew arabic syriac aramaic",
+        active: docDirection === "auto",
+        run: () => onChangeDocDirection("auto"),
+      },
+      {
+        id: "dir-rtl",
+        label: "Text Direction: Right-to-Left (RTL)",
+        group: "Workspace",
+        description:
+          "Force right-to-left layout across the manuscript canvas",
+        keywords: "direction rtl right to left hebrew arabic syriac aramaic",
+        active: docDirection === "rtl",
+        run: () => onChangeDocDirection("rtl"),
+      },
+      {
+        id: "dir-ltr",
+        label: "Text Direction: Left-to-Right (LTR)",
+        group: "Workspace",
+        description:
+          "Force left-to-right layout across the manuscript canvas",
+        keywords: "direction ltr left to right latin greek",
+        active: docDirection === "ltr",
+        run: () => onChangeDocDirection("ltr"),
+      },
+      {
         id: "view-stats",
         label: "Document & Tag Statistics",
         group: "Workspace",
@@ -284,11 +319,11 @@ export function TeiCommandPalette({
       },
       {
         id: "doc-import",
-        label: "Import Document / ALTO / PAGE / ZIP…",
+        label: "Import Document / LaTeX / ALTO / PAGE / ZIP…",
         group: "Workspace",
         description:
-          "Convert .txt, .md, .docx, ALTO/PAGE XML, or eScriptorium/Transkribus .zip into TEI P5",
-        keywords: "import docx word markdown txt alto page xml zip escriptorium transkribus convert",
+          "Convert .txt, .md, .tex, .docx, ALTO/PAGE XML, or eScriptorium/Transkribus .zip into TEI P5",
+        keywords: "import docx word markdown txt tex latex alto page xml zip escriptorium transkribus convert",
         run: onImportDocument,
       },
       {
@@ -341,9 +376,11 @@ export function TeiCommandPalette({
     showOutline,
     showFacsimile,
     showCharKeyboard,
+    docDirection,
     onToggleOutline,
     onToggleFacsimile,
     onToggleCharKeyboard,
+    onChangeDocDirection,
     onOpenStats,
     onImportDocument,
     onOpenExport,

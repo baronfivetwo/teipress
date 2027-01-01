@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -110,6 +111,10 @@ public class TeiConversionService {
 
         if (lower.endsWith(".xml")) {
             return AltoPageImportParser.importSingleXml(text, fileName);
+        }
+
+        if (lower.endsWith(".tex") || lower.endsWith(".latex")) {
+            return LatexImportParser.importLatex(text, fileName);
         }
 
         if (lower.endsWith(".md") || lower.endsWith(".markdown")) {
@@ -565,7 +570,7 @@ public class TeiConversionService {
         String format = request.format().trim().toLowerCase(Locale.ROOT);
         return switch (format) {
             case "html", "reading", "print" -> new ExportResponse(
-                exportHtml(meta, body),
+                exportHtml(doc, meta, body),
                 "text/html;charset=UTF-8",
                 ".html"
             );
@@ -575,7 +580,7 @@ public class TeiConversionService {
                 ".md"
             );
             case "latex", "tex" -> new ExportResponse(
-                exportLatex(meta, body),
+                exportLatex(doc, meta, body),
                 "application/x-tex;charset=UTF-8",
                 ".tex"
             );
@@ -643,13 +648,19 @@ public class TeiConversionService {
 
     // --- HTML Reading View & Print CSS ---
 
-    private String exportHtml(TeiMetadata meta, Element body) {
+    private String exportHtml(Document doc, TeiMetadata meta, Element body) {
         List<String> footnotes = new ArrayList<>();
         StringBuilder bodyHtml = new StringBuilder();
         renderHtmlChildren(body, bodyHtml, footnotes, 1);
 
+        String docLang = detectDocumentLang(doc);
+        String bodyText = body.getTextContent();
+        boolean isDocRtl = isRtlLang(docLang) || (docLang.isBlank() && isPredominantlyRtl(bodyText));
+        String htmlLang = docLang.isBlank() ? "en" : docLang;
+        String htmlDirAttr = isDocRtl ? " dir=\"rtl\"" : "";
+
         StringBuilder sb = new StringBuilder();
-        sb.append("<!doctype html>\n<html lang=\"en\">\n<head>\n");
+        sb.append("<!doctype html>\n<html lang=\"").append(escapeXml(htmlLang)).append("\"").append(htmlDirAttr).append(">\n<head>\n");
         sb.append("  <meta charset=\"UTF-8\" />\n");
         sb.append("  <title>").append(escapeXml(meta.title())).append("</title>\n");
         sb.append("""
@@ -675,13 +686,14 @@ public class TeiConversionService {
                 section.tei-div { margin-bottom: 2rem; }
                 h2, h3, h4 { margin: 1.6rem 0 0.7rem; line-height: 1.3; }
                 blockquote {
-                  margin: 1.2rem 0 1.2rem 1.5rem;
+                  margin-block: 1.2rem;
+                  margin-inline: 1.5rem 0;
                   padding: 0.5rem 1rem;
-                  border-left: 3px solid #8c4a1c;
+                  border-inline-start: 3px solid #8c4a1c;
                   font-style: italic;
                   background: rgba(140, 74, 28, 0.05);
                 }
-                .tei-lg { margin: 1.1rem 0 1.1rem 1.5rem; }
+                .tei-lg { margin-block: 1.1rem; margin-inline: 1.5rem 0; }
                 .tei-l { display: block; }
                 .tei-sp { margin: 1.1rem 0; }
                 .tei-speaker {
@@ -694,16 +706,18 @@ public class TeiConversionService {
                   margin-bottom: 0.2rem;
                 }
                 table { width: 100%; border-collapse: collapse; margin: 1.25rem 0; font-size: 0.95rem; }
-                th, td { border: 1px solid #bfb29c; padding: 6px 10px; text-align: left; vertical-align: top; }
+                th, td { border: 1px solid #bfb29c; padding: 6px 10px; text-align: start; vertical-align: top; }
                 th { background: #ebe4d5; font-weight: 700; }
+                .tei-foreign { unicode-bidi: isolate; }
+                .tei-foreign[dir="rtl"] { font-style: normal; }
                 .tei-add { text-decoration: underline; text-decoration-color: #007959; background: rgba(0, 158, 115, 0.1); padding: 0 2px; }
                 .tei-del { text-decoration: line-through; color: #8c3500; }
                 .tei-unclear { border-bottom: 1.5px dotted #9e3b76; }
-                .tei-gap { font-family: monospace; font-size: 0.82em; color: #7a5200; background: rgba(230, 159, 0, 0.15); padding: 1px 4px; border-radius: 3px; }
-                .tei-choice { border-bottom: 1px dashed #0072B2; cursor: help; }
+                .tei-gap { font-family: monospace; font-size: 0.82em; color: #7a5200; background: rgba(230, 159, 0, 0.15); padding: 1px 4px; border-radius: 3px; unicode-bidi: isolate; }
+                .tei-choice { border-bottom: 1px dashed #0072B2; cursor: help; unicode-bidi: isolate; }
                 .tei-choice-orig { font-size: 0.82em; color: #665c50; }
-                .tei-pb { display: inline-block; font-family: monospace; font-size: 0.72em; color: #6b6156; border: 1px solid #c9bda6; padding: 0 4px; margin: 0 4px; border-radius: 3px; }
-                .tei-fn-ref { font-size: 0.75em; vertical-align: super; text-decoration: none; color: #8c4a1c; font-weight: 700; }
+                .tei-pb { display: inline-block; font-family: monospace; font-size: 0.72em; color: #6b6156; border: 1px solid #c9bda6; padding: 0 4px; margin: 0 4px; border-radius: 3px; unicode-bidi: isolate; }
+                .tei-fn-ref { font-size: 0.75em; vertical-align: super; text-decoration: none; color: #8c4a1c; font-weight: 700; unicode-bidi: isolate; }
                 footer.edition-notes, section.edition-entities {
                   margin-top: 2.5rem;
                   padding-top: 1rem;
@@ -781,40 +795,40 @@ public class TeiConversionService {
 
             switch (tag) {
                 case "div" -> {
-                    out.append("<section class=\"tei-div\">\n");
+                    out.append("<section class=\"tei-div\"").append(htmlLangDirAttrs(el, false)).append(">\n");
                     renderHtmlChildren(el, out, footnotes, Math.min(divDepth + 1, 5));
                     out.append("</section>\n");
                 }
                 case "head" -> {
                     int hLevel = Math.min(Math.max(divDepth, 2), 6);
-                    out.append("<h").append(hLevel).append(">");
+                    out.append("<h").append(hLevel).append(htmlLangDirAttrs(el, true)).append(">");
                     renderHtmlChildren(el, out, footnotes, divDepth);
                     out.append("</h").append(hLevel).append(">\n");
                 }
                 case "p" -> {
-                    out.append("<p>");
+                    out.append("<p").append(htmlLangDirAttrs(el, true)).append(">");
                     renderHtmlChildren(el, out, footnotes, divDepth);
                     out.append("</p>\n");
                 }
                 case "quote" -> {
                     boolean isBlock = isBlockParent(parent);
                     if (isBlock) {
-                        out.append("<blockquote>");
+                        out.append("<blockquote").append(htmlLangDirAttrs(el, true)).append(">");
                         renderHtmlChildren(el, out, footnotes, divDepth);
                         out.append("</blockquote>\n");
                     } else {
-                        out.append("<q>");
+                        out.append("<q").append(htmlLangDirAttrs(el, false)).append(">");
                         renderHtmlChildren(el, out, footnotes, divDepth);
                         out.append("</q>");
                     }
                 }
                 case "lg" -> {
-                    out.append("<div class=\"tei-lg\">\n");
+                    out.append("<div class=\"tei-lg\"").append(htmlLangDirAttrs(el, false)).append(">\n");
                     renderHtmlChildren(el, out, footnotes, divDepth);
                     out.append("</div>\n");
                 }
                 case "l" -> {
-                    out.append("<div class=\"tei-l\">");
+                    out.append("<div class=\"tei-l\"").append(htmlLangDirAttrs(el, true)).append(">");
                     renderHtmlChildren(el, out, footnotes, divDepth);
                     out.append("</div>\n");
                 }
@@ -826,7 +840,7 @@ public class TeiConversionService {
                     out.append("</").append(listTag).append(">\n");
                 }
                 case "item" -> {
-                    out.append("<li>");
+                    out.append("<li").append(htmlLangDirAttrs(el, true)).append(">");
                     renderHtmlChildren(el, out, footnotes, divDepth);
                     out.append("</li>\n");
                 }
@@ -843,7 +857,7 @@ public class TeiConversionService {
                         Node cn = rowCells.item(c);
                         if (cn.getNodeType() == Node.ELEMENT_NODE && "cell".equals(localName((Element) cn))) {
                             String cellTag = isLabelRow ? "th" : "td";
-                            out.append("<").append(cellTag).append(">");
+                            out.append("<").append(cellTag).append(htmlLangDirAttrs((Element) cn, true)).append(">");
                             renderHtmlChildren((Element) cn, out, footnotes, divDepth);
                             out.append("</").append(cellTag).append(">");
                         }
@@ -856,7 +870,7 @@ public class TeiConversionService {
                     out.append("</div>\n");
                 }
                 case "speaker" -> {
-                    out.append("<div class=\"tei-speaker\">");
+                    out.append("<div class=\"tei-speaker\"").append(htmlLangDirAttrs(el, true)).append(">");
                     renderHtmlChildren(el, out, footnotes, divDepth);
                     out.append("</div>\n");
                 }
@@ -874,7 +888,12 @@ public class TeiConversionService {
                         default -> wrapHtml(out, "em", el, footnotes, divDepth);
                     }
                 }
-                case "emph", "foreign" -> wrapHtml(out, "em", el, footnotes, divDepth);
+                case "emph" -> wrapHtml(out, "em", el, footnotes, divDepth);
+                case "foreign" -> {
+                    out.append("<em class=\"tei-foreign\"").append(htmlLangDirAttrs(el, true)).append(">");
+                    renderHtmlChildren(el, out, footnotes, divDepth);
+                    out.append("</em>");
+                }
                 case "add" -> {
                     out.append("<ins class=\"tei-add\">");
                     renderHtmlChildren(el, out, footnotes, divDepth);
@@ -1154,11 +1173,34 @@ public class TeiConversionService {
 
     // --- LaTeX Export ---
 
-    private String exportLatex(TeiMetadata meta, Element body) {
+    private String exportLatex(Document doc, TeiMetadata meta, Element body) {
+        String docLang = detectDocumentLang(doc);
+        String bodyText = body.getTextContent();
+        boolean hasRtl = isRtlLang(docLang) || containsRtlScript(bodyText) || hasRtlLangAttribute(body);
+        boolean mainIsRtl = isRtlLang(docLang) || (docLang.isBlank() && isPredominantlyRtl(bodyText));
+        String polyMain = hasRtl
+            ? (mainIsRtl ? toPolyglossiaLang(docLang.isBlank() ? detectPrimaryRtlLang(bodyText) : docLang) : "english")
+            : null;
+
         StringBuilder sb = new StringBuilder();
         sb.append("\\documentclass[11pt]{article}\n");
-        sb.append("\\usepackage[utf8]{inputenc}\n");
-        sb.append("\\usepackage[T1]{fontenc}\n");
+        if (hasRtl) {
+            sb.append("% Compile with XeLaTeX or LuaLaTeX for Unicode and Right-to-Left (RTL) script support\n");
+            sb.append("\\usepackage{fontspec}\n");
+            sb.append("\\usepackage{polyglossia}\n");
+            sb.append("\\setmainlanguage{").append(polyMain).append("}\n");
+            Set<String> otherLangs = collectPolyglossiaOtherLangs(body, polyMain, bodyText);
+            for (String other : otherLangs) {
+                sb.append("\\setotherlanguage{").append(other).append("}\n");
+            }
+            sb.append("% Configure script fonts installed on your system as needed, e.g.:\n");
+            sb.append("% \\newfontfamily\\hebrewfont[Script=Hebrew]{Ezra SIL}\n");
+            sb.append("% \\newfontfamily\\arabicfont[Script=Arabic]{Amiri}\n");
+            sb.append("% \\newfontfamily\\syriacfont[Script=Syriac]{Estrangelo Edessa}\n");
+        } else {
+            sb.append("\\usepackage[utf8]{inputenc}\n");
+            sb.append("\\usepackage[T1]{fontenc}\n");
+        }
         sb.append("\\usepackage[margin=1in]{geometry}\n");
         sb.append("\\usepackage{booktabs}\n");
         sb.append("\\usepackage[normalem]{ulem}\n\n");
@@ -1170,18 +1212,20 @@ public class TeiConversionService {
         sb.append("\\begin{document}\n");
         sb.append("\\maketitle\n\n");
 
-        renderLatexChildren(body, sb, 0);
+        renderLatexChildren(body, sb, 0, polyMain);
 
         sb.append("\\end{document}\n");
         return sb.toString().replaceAll("\\n{3,}", "\n\n");
     }
 
-    private void renderLatexChildren(Element parent, StringBuilder out, int divDepth) {
+    private void renderLatexChildren(Element parent, StringBuilder out, int divDepth, String activePolyLang) {
         NodeList children = parent.getChildNodes();
         for (int i = 0; i < children.getLength(); i++) {
             Node child = children.item(i);
             if (child.getNodeType() == Node.TEXT_NODE) {
-                out.append(escapeLatex(child.getNodeValue()));
+                String raw = child.getNodeValue();
+                if (raw == null || raw.isBlank()) continue;
+                out.append(escapeLatex(raw.trim())).append("\n\n");
                 continue;
             }
             if (child.getNodeType() != Node.ELEMENT_NODE) continue;
@@ -1189,7 +1233,16 @@ public class TeiConversionService {
             String tag = localName(el);
 
             switch (tag) {
-                case "div" -> renderLatexChildren(el, out, divDepth + 1);
+                case "div" -> {
+                    String explicitLang = activePolyLang != null ? resolveExplicitPolyLang(el) : null;
+                    if (explicitLang != null && !explicitLang.equals(activePolyLang)) {
+                        out.append("\\begin{").append(explicitLang).append("}\n");
+                        renderLatexChildren(el, out, divDepth + 1, explicitLang);
+                        out.append("\\end{").append(explicitLang).append("}\n\n");
+                    } else {
+                        renderLatexChildren(el, out, divDepth + 1, activePolyLang);
+                    }
+                }
                 case "head" -> {
                     String cmd = switch (divDepth) {
                         case 1 -> "\\section{";
@@ -1198,31 +1251,58 @@ public class TeiConversionService {
                     };
                     StringBuilder buf = new StringBuilder();
                     renderLatexInline(el, buf);
-                    out.append(cmd).append(buf.toString().trim()).append("}\n\n");
+                    String content = buf.toString().trim();
+                    String blockLang = resolveBlockPolyLang(el, activePolyLang);
+                    if (blockLang != null) {
+                        content = "\\text" + blockLang + "{" + content + "}";
+                    }
+                    out.append(cmd).append(content).append("}\n\n");
                 }
                 case "p" -> {
                     StringBuilder buf = new StringBuilder();
                     renderLatexInline(el, buf);
-                    out.append(buf.toString().trim()).append("\n\n");
+                    String content = buf.toString().trim();
+                    if (content.isEmpty()) continue;
+                    String blockLang = resolveBlockPolyLang(el, activePolyLang);
+                    if (blockLang != null) {
+                        out.append("\\begin{").append(blockLang).append("}\n")
+                            .append(content)
+                            .append("\n\\end{").append(blockLang).append("}\n\n");
+                    } else {
+                        out.append(content).append("\n\n");
+                    }
                 }
                 case "quote" -> {
                     StringBuilder buf = new StringBuilder();
                     renderLatexInline(el, buf);
+                    String content = buf.toString().trim();
                     if (isBlockParent(parent)) {
-                        out.append("\\begin{quote}\n").append(buf.toString().trim()).append("\n\\end{quote}\n\n");
+                        String blockLang = resolveBlockPolyLang(el, activePolyLang);
+                        if (blockLang != null) {
+                            out.append("\\begin{").append(blockLang).append("}\n\\begin{quote}\n")
+                                .append(content)
+                                .append("\n\\end{quote}\n\\end{").append(blockLang).append("}\n\n");
+                        } else {
+                            out.append("\\begin{quote}\n").append(content).append("\n\\end{quote}\n\n");
+                        }
                     } else {
                         out.append("``").append(buf).append("''");
                     }
                 }
                 case "lg" -> {
                     out.append("\\begin{verse}\n");
-                    renderLatexChildren(el, out, divDepth);
+                    renderLatexChildren(el, out, divDepth, activePolyLang);
                     out.append("\\end{verse}\n\n");
                 }
                 case "l" -> {
                     StringBuilder buf = new StringBuilder();
                     renderLatexInline(el, buf);
-                    out.append(buf.toString().trim()).append(" \\\\\n");
+                    String content = buf.toString().trim();
+                    String blockLang = resolveBlockPolyLang(el, activePolyLang);
+                    if (blockLang != null) {
+                        content = "\\text" + blockLang + "{" + content + "}";
+                    }
+                    out.append(content).append(" \\\\\n");
                 }
                 case "list" -> {
                     String env = "ordered".equals(el.getAttribute("type")) ? "enumerate" : "itemize";
@@ -1231,15 +1311,21 @@ public class TeiConversionService {
                     for (int k = 0; k < items.getLength(); k++) {
                         Node n = items.item(k);
                         if (n.getNodeType() == Node.ELEMENT_NODE && "item".equals(localName((Element) n))) {
+                            Element itemEl = (Element) n;
                             StringBuilder buf = new StringBuilder();
-                            renderLatexInline((Element) n, buf);
-                            out.append("  \\item ").append(buf.toString().trim()).append("\n");
+                            renderLatexInline(itemEl, buf);
+                            String content = buf.toString().trim();
+                            String blockLang = resolveBlockPolyLang(itemEl, activePolyLang);
+                            if (blockLang != null) {
+                                content = "\\text" + blockLang + "{" + content + "}";
+                            }
+                            out.append("  \\item ").append(content).append("\n");
                         }
                     }
                     out.append("\\end{").append(env).append("}\n\n");
                 }
                 case "table" -> renderLatexTable(el, out);
-                case "sp" -> renderLatexChildren(el, out, divDepth);
+                case "sp" -> renderLatexChildren(el, out, divDepth, activePolyLang);
                 case "speaker" -> {
                     StringBuilder buf = new StringBuilder();
                     renderLatexInline(el, buf);
@@ -1315,10 +1401,20 @@ public class TeiConversionService {
                         default -> out.append("\\emph{").append(buf).append("}");
                     }
                 }
-                case "emph", "foreign" -> {
+                case "emph" -> {
                     StringBuilder buf = new StringBuilder();
                     renderLatexInline(el, buf);
                     out.append("\\emph{").append(buf).append("}");
+                }
+                case "foreign" -> {
+                    StringBuilder buf = new StringBuilder();
+                    renderLatexInline(el, buf);
+                    String lang = getAttrByLocalName(el, "lang");
+                    if (lang != null && isRtlLang(lang)) {
+                        out.append("\\text").append(toPolyglossiaLang(lang)).append("{").append(buf).append("}");
+                    } else {
+                        out.append("\\emph{").append(buf).append("}");
+                    }
                 }
                 case "del" -> {
                     StringBuilder buf = new StringBuilder();
@@ -1613,6 +1709,191 @@ public class TeiConversionService {
             .replace("<", "&lt;")
             .replace(">", "&gt;")
             .replace("\"", "&quot;");
+    }
+
+    private static final Set<String> RTL_LANG_PREFIXES = Set.of(
+        "ar", "arc", "arz", "ckb", "dv", "fa", "he", "iw", "ji", "jpa",
+        "khw", "ks", "mzn", "nqo", "pnb", "prs", "ps", "sam", "sd",
+        "syc", "syr", "tmr", "ug", "ur", "yi"
+    );
+
+    private static final Set<String> RTL_SCRIPT_SUBTAGS = Set.of(
+        "arab", "armi", "hebr", "mand", "nkoo", "phnx", "samr", "syrc", "thaa"
+    );
+
+    static boolean isRtlLang(String lang) {
+        if (lang == null || lang.isBlank()) return false;
+        String[] parts = lang.trim().toLowerCase(Locale.ROOT).replace('_', '-').split("-");
+        if (RTL_LANG_PREFIXES.contains(parts[0])) return true;
+        for (int i = 1; i < parts.length; i++) {
+            if (RTL_SCRIPT_SUBTAGS.contains(parts[i])) return true;
+        }
+        return false;
+    }
+
+    static boolean containsRtlScript(String text) {
+        if (text == null || text.isEmpty()) return false;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if (isRtlCodepoint(cp)) return true;
+        }
+        return false;
+    }
+
+    static boolean isPredominantlyRtl(String text) {
+        if (text == null || text.isEmpty()) return false;
+        int rtl = 0;
+        int ltr = 0;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if (isRtlCodepoint(cp)) {
+                rtl++;
+            } else if (Character.isLetter(cp)) {
+                ltr++;
+            }
+        }
+        return rtl > 0 && rtl >= ltr;
+    }
+
+    static boolean isRtlCodepoint(int cp) {
+        return (cp >= 0x0590 && cp <= 0x08FF)
+            || (cp >= 0xFB1D && cp <= 0xFDFF)
+            || (cp >= 0xFE70 && cp <= 0xFEFF)
+            || (cp >= 0x10800 && cp <= 0x109FF);
+    }
+
+    static String detectPrimaryRtlLang(String text) {
+        if (text == null || text.isEmpty()) return "he";
+        int he = 0, ar = 0, syr = 0, arc = 0;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if (cp >= 0x0590 && cp <= 0x05FF) he++;
+            else if ((cp >= 0x0600 && cp <= 0x06FF) || (cp >= 0x0750 && cp <= 0x077F) || (cp >= 0x08A0 && cp <= 0x08FF)) ar++;
+            else if (cp >= 0x0700 && cp <= 0x074F) syr++;
+            else if (cp >= 0x10840 && cp <= 0x1085F) arc++;
+        }
+        int max = Math.max(Math.max(he, ar), Math.max(syr, arc));
+        if (max == 0) return "";
+        if (he == max) return "he";
+        if (ar == max) return "ar";
+        if (syr == max) return "syr";
+        return "arc";
+    }
+
+    private static String detectDocumentLang(Document doc) {
+        for (String tag : List.of("text", "body", "TEI")) {
+            Element el = findFirstElement(doc, tag);
+            if (el != null) {
+                String lang = getAttrByLocalName(el, "lang");
+                if (lang != null && !lang.isBlank()) return lang.trim();
+            }
+        }
+        return "";
+    }
+
+    private static String htmlLangDirAttrs(Element el, boolean defaultAutoDir) {
+        String lang = getAttrByLocalName(el, "lang");
+        StringBuilder attrs = new StringBuilder();
+        if (lang != null && !lang.isBlank()) {
+            attrs.append(" lang=\"").append(escapeXml(lang.trim())).append("\"");
+            attrs.append(" dir=\"").append(isRtlLang(lang) ? "rtl" : "ltr").append("\"");
+        } else if (defaultAutoDir) {
+            attrs.append(" dir=\"auto\"");
+        }
+        return attrs.toString();
+    }
+
+    private static boolean hasRtlLangAttribute(Element root) {
+        String selfLang = getAttrByLocalName(root, "lang");
+        if (isRtlLang(selfLang)) return true;
+        NodeList all = root.getElementsByTagName("*");
+        for (int i = 0; i < all.getLength(); i++) {
+            Element el = (Element) all.item(i);
+            if (isRtlLang(getAttrByLocalName(el, "lang"))) return true;
+        }
+        return false;
+    }
+
+    private static String toPolyglossiaLang(String bcp47) {
+        if (bcp47 == null || bcp47.isBlank()) return "hebrew";
+        String primary = bcp47.trim().toLowerCase(Locale.ROOT).replace('_', '-').split("-")[0];
+        return switch (primary) {
+            case "he", "iw" -> "hebrew";
+            case "ar", "arz" -> "arabic";
+            case "syr", "syc", "arc" -> "syriac";
+            case "fa", "pes", "prs" -> "persian";
+            case "ur" -> "urdu";
+            case "yi", "ji" -> "yiddish";
+            case "en" -> "english";
+            default -> "hebrew";
+        };
+    }
+
+    private static boolean isRtlPolyLang(String polyLang) {
+        return polyLang != null && !"english".equals(polyLang);
+    }
+
+    private static String resolveExplicitPolyLang(Element el) {
+        String lang = getAttrByLocalName(el, "lang");
+        if (lang == null || lang.isBlank()) return null;
+        if (isRtlLang(lang)) return toPolyglossiaLang(lang);
+        return "english";
+    }
+
+    private static String resolveBlockPolyLang(Element el, String activePolyLang) {
+        if (activePolyLang == null) return null;
+        String explicit = resolveExplicitPolyLang(el);
+        if (explicit != null) {
+            return explicit.equals(activePolyLang) ? null : explicit;
+        }
+        String text = el.getTextContent();
+        if (text == null || text.isBlank()) return null;
+        if (isPredominantlyRtl(text)) {
+            String detected = detectPrimaryRtlLang(text);
+            if (!detected.isBlank()) {
+                String poly = toPolyglossiaLang(detected);
+                return poly.equals(activePolyLang) ? null : poly;
+            }
+        } else if (isRtlPolyLang(activePolyLang) && !containsRtlScript(text)) {
+            return "english";
+        }
+        return null;
+    }
+
+    private static Set<String> collectPolyglossiaOtherLangs(Element body, String mainLang, String bodyText) {
+        Set<String> langs = new java.util.LinkedHashSet<>();
+        NodeList all = body.getElementsByTagName("*");
+        for (int i = 0; i < all.getLength(); i++) {
+            Element el = (Element) all.item(i);
+            String lang = getAttrByLocalName(el, "lang");
+            if (isRtlLang(lang)) {
+                String poly = toPolyglossiaLang(lang);
+                if (!poly.equals(mainLang)) langs.add(poly);
+            } else if ("p".equals(localName(el)) || "head".equals(localName(el)) || "quote".equals(localName(el))) {
+                String text = el.getTextContent();
+                if (isPredominantlyRtl(text)) {
+                    String detected = detectPrimaryRtlLang(text);
+                    if (!detected.isBlank()) {
+                        String poly = toPolyglossiaLang(detected);
+                        if (!poly.equals(mainLang)) langs.add(poly);
+                    }
+                }
+            }
+        }
+        if (containsRtlScript(bodyText)) {
+            String detected = detectPrimaryRtlLang(bodyText);
+            if (!detected.isBlank()) {
+                String poly = toPolyglossiaLang(detected);
+                if (!poly.equals(mainLang)) langs.add(poly);
+            }
+        }
+        if (!"english".equals(mainLang)) {
+            langs.add("english");
+        }
+        return langs;
     }
 
     private static String escapeLatex(String str) {
